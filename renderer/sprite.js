@@ -45,5 +45,16 @@ window.petSprite = (() => {
   /** Olhos claros em corpo escuro, para não sumirem. */
   const eyeColor = (hex) => (hex && lum(rgb(hex)) < 0.2 ? '#f5f5f5' : '#0b0b0b');
 
-  return { loadImage, loadParts, recolor, eyeColor };
+  /**
+   * Escala única para todas as poses (assim o mascote não muda de tamanho entre elas): a pose
+   * parada ocupa o espaço do mascote original, e as maiores ainda cabem na área de desenho.
+   */
+  function spriteScale(imgs, layout) {
+    const maxW = Math.max(...Object.values(imgs).map((i) => i.width));
+    const maxH = Math.max(...Object.values(imgs).map((i) => i.height));
+    const high = layout.feet.y - layout.body.y;
+    return Math.min(layout.body.w / imgs.idle.width, high / imgs.idle.height, (layout.body.w * 1.25) / maxW, (high * 1.1) / maxH);
+  }
+
+  return { loadImage, loadParts, recolor, eyeColor, spriteScale };
 })();

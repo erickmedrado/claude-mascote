@@ -35,27 +35,28 @@
   // ---------- imagens ----------
   const parts = await petSprite.loadParts(); // peças originais
   let raw = parts; // peças do mascote em uso (com a cor dele)
-  let photo = null; // mascote feito de uma imagem: { img, x, y, w, h }
+  let sprites = null; // mascote feito de sprites: pose -> { img, w, h } em unidades do desenho
+  let codex = null; // mascote de uma folha do Codex: { cells, counts, idle, unit }
   let accent = ORANGE;
   let eyeColor = petSprite.eyeColor();
   async function loadPet(pet) {
-    let nextRaw = parts;
-    let nextPhoto = null;
-    if (pet && pet.kind === 'image') {
-      const img = await petSprite.loadImage(pet.image);
-      // cabe no mesmo espaço do mascote original, com a base nos pés
-      const b = layout.body;
-      const k = Math.min(b.w / img.width, (FEET.y - b.y) / img.height);
-      const w = img.width * k;
-      const h = img.height * k;
-      nextPhoto = { img, x: FEET.x - w / 2, y: FEET.y - h, w, h };
-    } else if (pet) {
-      nextRaw = Object.fromEntries(Object.entries(parts).map(([n, im]) => [n, petSprite.recolor(im, pet.color)]));
+    const colored = pet && pet.kind === 'color';
+    const nextSprites = pet && pet.kind === 'sprites' ? await loadSprites(pet.poses) : null;
+    let nextCodex = null;
+    if (pet && pet.kind === 'sheet') {
+      nextCodex = petCodex.slice(await petSprite.loadImage(pet.sheet));
+      nextCodex.unit = petCodex.scale(nextCodex, layout);
     }
-    raw = nextRaw;
-    photo = nextPhoto;
-    accent = (pet && pet.color) || ORANGE;
-    eyeColor = petSprite.eyeColor(pet && pet.color);
+    raw = colored ? Object.fromEntries(Object.entries(parts).map(([n, im]) => [n, petSprite.recolor(im, pet.color)])) : parts;
+    sprites = nextSprites;
+    codex = nextCodex;
+    accent = colored ? pet.color : ORANGE;
+    eyeColor = petSprite.eyeColor(colored && pet.color);
+  }
+  async function loadSprites(poses) {
+    const list = await Promise.all(Object.entries(poses).map(async ([id, src]) => [id, await petSprite.loadImage(src)]));
+    const k = petSprite.spriteScale(Object.fromEntries(list), layout);
+    return Object.fromEntries(list.map(([id, img]) => [id, { img, w: img.width * k, h: img.height * k }]));
   }
   await loadPet(cfg.pet).catch(() => {}); // imagem ilegível: fica o original
 
@@ -96,7 +97,8 @@
     canvas.height = Math.round(cfg.canvasH * dpr);
     const b = layout.body;
     bmp = {};
-    if (photo) bmp.photo = shrink(photo.img, photo.w * d, photo.h * d);
+    for (const [id, s] of Object.entries(sprites || {})) bmp[id] = shrink(s.img, s.w * d, s.h * d);
+    if (codex) bmp.cells = codex.cells.map((row) => row.map(({ img }) => shrink(img, img.width * codex.unit * d, img.height * codex.unit * d)));
     bmp.body = shrink(raw.body, b.w * d, b.h * d);
     layout.legs.forEach((l, i) => {
       bmp['leg' + (i + 1)] = shrink(raw['leg' + (i + 1)], l.w * d, l.h * d);
@@ -140,6 +142,8 @@
       eye: { dx: 0, dy: 0, open: 1, kind: 'normal' }, // normal | wide | happy | closed
       legs: [0, 1, 2, 3].map(() => ({ lift: 0, swing: 0, rot: 0, stretch: 0 })),
       icon: null, // 'dots' | 'alert' | 'zzz'
+      sprite: 'idle', // pose mostrada quando o mascote é feito de sprites
+      flip: false, // os sprites olham para a direita; true = esquerda
     };
   }
 
@@ -223,6 +227,7 @@
 
     // ---- arrastando ----
     if (dr.active) {
+      P.sprite = 'held';
       const fast = Math.abs(dr.vx);
       const horiz = fast > 90 && fast > Math.abs(dr.vy) * 0.9;
       if (horiz) {
@@ -243,6 +248,8 @@
           lg.swing = dir * Math.cos(ph + pairs[i]) * 24 * f;
           lg.rot = -dir * Math.cos(ph + pairs[i]) * 0.14 * f;
         });
+        P.sprite = ['run1', 'run2', 'run3', 'run2'][Math.floor((ph / TAU) * 4) % 4];
+        P.flip = dir < 0;
         dr.mode = 'run';
         dr.dir = dir;
       } else if (Math.abs(dr.vy) > 140) {
@@ -276,6 +283,7 @@
       S.celebrate += dt;
       const T = S.celebrate;
       P.eye.kind = 'happy';
+      P.sprite = 'happy';
       const hopT = T % 0.55;
       if (T < 1.65) {
         const v = hopT / 0.55;
@@ -298,6 +306,7 @@
       const period = 1.15;
       const u = (t % period) / period;
       P.eye.kind = 'wide';
+      P.sprite = 'attention';
       P.icon = S.bubbleId ? null : 'alert';
       if (u < 0.5) {
         const v = u / 0.5;
@@ -319,6 +328,7 @@
     if (S.mode === 'working') {
       const ph = t * TAU * 2.2;
       P.icon = 'dots';
+      P.sprite = Math.sin(ph) >= 0 ? 'work1' : 'work2';
       P.bob = -Math.abs(Math.sin(ph)) * 9;
       P.lean = 0.025 * Math.sin(ph);
       const pairs = [0, Math.PI, Math.PI, 0];
@@ -334,6 +344,7 @@
     const sleeping = idleish && S.t - S.lastActive > SLEEP_AFTER && S.wake < 0;
     if (sleeping) {
       P.eye.kind = 'closed';
+      P.sprite = 'sleep';
       P.bob = Math.sin(t * 1.1) * 7;
       P.sy = 0.95 + 0.03 * Math.sin(t * 1.1);
       P.sx = 1.02;
@@ -350,6 +361,10 @@
     P.eye.dx = S.gaze.x;
     P.eye.dy = S.gaze.y;
     P.eye.open = blinkOpenness(dt);
+    if (sprites && sprites.look && Math.abs(S.gaze.x) > 45) {
+      P.sprite = 'look';
+      P.flip = S.gaze.x < 0;
+    }
 
     // pequenas manias (balançar as pernas, espreguiçar, pulinho)
     const f = S.fidget;
@@ -390,6 +405,55 @@
       }
     }
     return P;
+  }
+
+  /** Escolhe o quadro da folha do Codex e tira os movimentos que os próprios quadros já fazem. */
+  function poseFromCodex(P) {
+    const dr = S.drag;
+    let state = 'idle';
+    let t = S.t;
+    let dir = 0;
+    if (P.sprite.startsWith('run')) {
+      state = P.flip ? 'runLeft' : 'runRight';
+      t = (dr.phase / TAU) * 0.4; // 4 quadros por passada
+      P.bob = 0;
+      P.lean *= 0.3;
+    } else if (P.sprite === 'held') state = 'held';
+    else if (P.sprite === 'happy') {
+      state = 'jump';
+      t = S.celebrate;
+      P.hop = 0;
+      P.sx = P.sy = 1;
+    } else if (P.sprite === 'attention') state = 'wave';
+    else if (P.sprite.startsWith('work')) {
+      state = 'work';
+      P.bob = 0;
+      P.lean = 0;
+    } else if (P.sprite === 'sleep') state = 'sleep';
+    else {
+      const look = petCodex.canLook(codex.counts) ? lookVector() : null;
+      if (look) {
+        state = 'look';
+        dir = petCodex.direction(look.x, look.y);
+      } else if (S.fidget.kind === 'wiggle') {
+        state = 'fidget';
+        t = S.fidget.t / S.fidget.dur;
+      }
+    }
+    P.cell = petCodex.frame(codex.counts, state, t, dir);
+  }
+
+  /** Para onde olhar: o cursor, se ele mexeu há pouco; senão, as olhadas em volta. null = para a frente. */
+  function lookVector() {
+    if (S.cursor && S.t - S.cursorAt < 2.5) {
+      const r = canvas.getBoundingClientRect();
+      const x = S.cursor.x - (r.left + r.width / 2);
+      const y = S.cursor.y - (r.top + (456 - TOP_Y) * cfg.k);
+      return Math.hypot(x, y) > 170 * cfg.k ? { x, y } : null;
+    }
+    const x = S.gaze.x / 105;
+    const y = S.gaze.y / (S.gaze.y > 0 ? 260 : 90);
+    return Math.hypot(x, y) > 0.4 ? { x, y } : null;
   }
 
   function applyOverlays(P, dt) {
@@ -495,13 +559,30 @@
     ctx.save();
     // pivô nos pés
     ctx.translate(FEET.x, FEET.y);
-    ctx.rotate(photo ? P.lean * 2.5 : P.lean); // sem pernas para mexer, a imagem balança mais
+    ctx.rotate(sprites && !sprites.run1 ? P.lean * 2.5 : P.lean); // sem pose de corrida, balança mais
     ctx.translate(0, -P.hop + P.bob);
     ctx.scale(P.sx, P.sy);
     ctx.translate(-FEET.x, -FEET.y);
 
-    if (photo) {
-      ctx.drawImage(bmp.photo, photo.x, photo.y, photo.w, photo.h);
+    if (codex) {
+      const [row, col] = P.cell;
+      const { img, bottom } = codex.cells[row][col];
+      const u = codex.unit;
+      // segurado no ar, o quadro de pulo não deve subir
+      const floor = P.sprite === 'held' ? bottom : codex.idle.y1 + 1;
+      ctx.drawImage(bmp.cells[row][col], FEET.x - (img.width * u) / 2, FEET.y - floor * u, img.width * u, img.height * u);
+      ctx.restore();
+      drawIcon(P);
+      return;
+    }
+
+    if (sprites) {
+      const standing = P.sprite === 'idle' || P.sprite === 'look';
+      const id = petPoses.resolve(sprites, standing && P.eye.open < 0.5 && sprites.blink ? 'blink' : P.sprite);
+      const s = sprites[id];
+      ctx.translate(FEET.x, FEET.y);
+      if (P.flip) ctx.scale(-1, 1);
+      ctx.drawImage(bmp[id], -s.w / 2, -s.h, s.w, s.h);
       ctx.restore();
       drawIcon(P);
       return;
@@ -546,6 +627,7 @@
     if (S.mode !== 'idle' || dr.active || S.hover) S.lastActive = S.t;
     if (S.bubbleHideAt && S.t > S.bubbleHideAt) hideBubble();
     pose = buildPose(dt);
+    if (codex) poseFromCodex(pose);
     applyOverlays(pose, dt);
     draw(pose);
   }
@@ -592,6 +674,10 @@
       hideBubble();
     }
   }
+  api.onCursor((p) => {
+    S.cursor = p;
+    S.cursorAt = S.t;
+  });
   api.onStatus(applyStatus);
   api.onConfig(async (c) => {
     cfg = c;

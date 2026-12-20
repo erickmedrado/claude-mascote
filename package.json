@@ -9,7 +9,7 @@
     "start": "electron .",
     "install-hooks": "node scripts/install-hooks.js",
     "uninstall-hooks": "node scripts/uninstall-hooks.js",
-    "test": "node tools/test-state.js && node tools/test-pets.js && node tools/test-hook.js",
+    "test": "node tools/test-state.js && node tools/test-pets.js && node tools/test-sheet.js && node tools/test-codex.js && node tools/test-hook.js",
     "shots": "electron tools/shots.js"
   },
   "devDependencies": {

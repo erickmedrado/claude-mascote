@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, shell, clipboard } = require('electron');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
@@ -21,6 +21,7 @@ const layout = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'layout
 let win = null;
 let tray = null;
 let customWin = null;
+let lookAround = false; // o mascote em uso veio de uma folha do Codex
 let settings = { x: null, y: null, scale: 1, notifications: true, alwaysOnTop: true, hidden: false, pet: null };
 let dragging = null;
 let dragTimer = null;
@@ -59,7 +60,9 @@ function geometry() {
 }
 
 function config() {
-  return { scale: settings.scale, notifications: settings.notifications, pet: settings.pet && pets.getPet(settings.pet), ...geometry() };
+  const pet = settings.pet && pets.getPet(settings.pet);
+  lookAround = !!pet && pet.kind === 'sheet';
+  return { scale: settings.scale, notifications: settings.notifications, pet, ...geometry() };
 }
 
 function defaultPosition(g) {
@@ -147,9 +150,9 @@ function selectPet(id) {
 function openCustomize() {
   if (customWin) return customWin.focus();
   customWin = new BrowserWindow({
-    width: 760,
-    height: 650,
-    minWidth: 640,
+    width: 860,
+    height: 780,
+    minWidth: 700,
     minHeight: 560,
     title: 'Personalizar mascote',
     icon: path.join(__dirname, 'assets', 'icon.png'),
@@ -206,6 +209,7 @@ ipcMain.handle('pets-remove', async (_e, id) => {
   }
   return petsState();
 });
+ipcMain.handle('copy-text', (_e, text) => clipboard.writeText(String(text).slice(0, 10000)));
 ipcMain.on('pets-folder', () => {
   fs.mkdirSync(pets.petsDir(), { recursive: true });
   shell.openPath(pets.petsDir());
@@ -288,6 +292,21 @@ function endDrag() {
     saveSettings();
   }
 }
+
+// ---------- olhar para o cursor ----------
+// A janela só percebe o mouse quando ele passa por cima dela. Os mascotes que olham em todas as
+// direções precisam saber dele em volta também; a posição só vai para a própria janela.
+const LOOK_RADIUS = 700;
+let lastCursor = null;
+setInterval(() => {
+  if (!lookAround || !win || win.isDestroyed() || !win.isVisible() || dragging) return;
+  const p = screen.getCursorScreenPoint();
+  if (lastCursor && p.x === lastCursor.x && p.y === lastCursor.y) return;
+  lastCursor = p;
+  const b = win.getBounds();
+  const at = { x: p.x - b.x, y: p.y - b.y };
+  if (Math.hypot(at.x - b.width / 2, at.y - b.height / 2) < LOOK_RADIUS) win.webContents.send('cursor', at);
+}, 50);
 
 // ---------- menus ----------
 function toggleHidden() {

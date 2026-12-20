@@ -14,7 +14,8 @@
     <button type="button" id="folder" class="link">Abrir a pasta dos mascotes</button>
   </aside>
   <main>
-    <canvas id="preview" width="320" height="240" role="img" aria-label="Prévia do mascote"></canvas>
+    <canvas id="preview" width="400" height="300" role="img" aria-label="Prévia do mascote"></canvas>
+    <p id="preview-label"></p>
     <p id="original-note">Este é o mascote original. Para fazer o seu, clique em <b>Novo mascote</b>.</p>
     <form id="form">
       <label class="field">Nome
@@ -22,20 +23,34 @@
       </label>
       <fieldset>
         <legend>Aparência</legend>
-        <label><input type="radio" name="kind" value="color" checked> Mudar a cor</label>
-        <label><input type="radio" name="kind" value="image"> Usar uma imagem</label>
+        <label><input type="radio" name="kind" value="color" checked> Mudar a cor do original</label>
+        <label><input type="radio" name="kind" value="sprites"> Usar meus sprites</label>
       </fieldset>
       <div id="color-box">
         <div id="swatches"></div>
         <label class="inline">Outra cor <input id="color" type="color" value="#3b82f6"></label>
       </div>
-      <div id="image-box" hidden>
-        <label id="drop">
-          <input id="file" type="file" accept="image/png,image/webp,image/jpeg,image/gif">
-          <span id="drop-text">Arraste uma imagem para cá ou clique para escolher</span>
-        </label>
-        <label class="inline"><input id="cut" type="checkbox"> Remover o fundo liso</label>
-        <p class="hint">Fica melhor com PNG de fundo transparente. A imagem pula e balança, mas não pisca nem mexe as pernas.</p>
+      <div id="sprites-box" hidden>
+        <section>
+          <h2>Ainda não tem os sprites?</h2>
+          <label class="field">Como é o seu personagem?
+            <input id="description" type="text" maxlength="400" placeholder="Ex.: um gato laranja filhote, orelhas grandes" autocomplete="off">
+          </label>
+          <button type="button" id="copy">Copiar prompt para o ChatGPT</button>
+          <p class="hint">Cole no ChatGPT e, se tiver uma imagem do personagem, anexe junto. Depois baixe a imagem que ele criar e envie aqui embaixo.</p>
+        </section>
+        <section>
+          <h2>Enviar os sprites</h2>
+          <label id="drop">
+            <input id="file" type="file" multiple accept="image/png,image/webp,image/jpeg">
+            <span>Arraste para cá ou clique para escolher</span>
+          </label>
+          <p class="hint">Pode ser uma folha com as 12 poses, vários arquivos na ordem abaixo ou a folha completa de um pet do Codex. O fundo liso é removido e as poses são recortadas sozinhas.</p>
+          <p id="notice" role="status"></p>
+          <div id="poses"></div>
+          <p id="poses-hint" class="hint">Clique numa pose para trocar só ela. Se faltar alguma, o mascote usa a mais parecida.</p>
+          <input id="pose-file" type="file" accept="image/png,image/webp,image/jpeg" tabindex="-1" aria-hidden="true">
+        </section>
       </div>
       <p id="error" role="alert"></p>
       <div class="actions">
@@ -45,6 +60,9 @@
     </form>
     <p class="hint">Seus mascotes ficam só neste computador.</p>
   </main>
+  <script src="poses.js"></script>
+  <script src="sheet.js"></script>
+  <script src="codex.js"></script>
   <script src="sprite.js"></script>
   <script src="customize.js"></script>
 </body>

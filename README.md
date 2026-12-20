@@ -41,7 +41,19 @@ Para remover os hooks: `Remover hooks.bat` (ou `npm run uninstall-hooks`).
 Botão direito > **Mascote** > **Personalizar…**. Dá para criar quantos quiser, de dois jeitos:
 
 - **Mudar a cor** do mascote original, que mantém todas as animações.
-- **Usar uma imagem** (PNG, WebP, JPG ou GIF parado). O fundo liso pode ser removido na hora. A imagem pula, balança e mostra os balões, mas não pisca nem mexe as pernas.
+- **Usar seus sprites**, para ter um personagem próprio e animado. Envie uma folha com as 12 poses (4 colunas x 3 linhas) ou vários arquivos na mesma ordem. O app remove o fundo liso, acha cada desenho e recorta sozinho.
+
+| | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|
+| **Linha 1** | parado | piscando | olhando para a direita | dormindo |
+| **Linha 2** | trabalhando 1 | trabalhando 2 | chamando você | comemorando |
+| **Linha 3** | correndo 1 | correndo 2 | correndo 3 | pendurado |
+
+Os desenhos de lado olham para a direita; o app espelha para a esquerda. Só a pose "parado" é obrigatória: se faltar outra, o mascote usa a mais parecida.
+
+**Tem um pet do Codex?** Envie a folha completa dele (8 colunas de quadros de 192x208, com 9 ou 11 linhas). Ela é reconhecida sozinha e usada inteira: todos os quadros de corrida, trabalho, aceno e pulo e, nas folhas de 11 linhas, o olhar seguindo o cursor em 16 direções.
+
+Não tem os sprites? Clique em **Copiar prompt para o ChatGPT**, cole lá (de preferência com uma imagem do personagem anexada) e envie a folha que ele gerar.
 
 Seus mascotes e as configurações ficam só no seu computador, em `~/.claude-pet` (no Windows, `C:\Users\SeuNome\.claude-pet`). Essa pasta fica fora do projeto, então nada dela entra no Git.
 
@@ -68,4 +80,5 @@ Claude Code ──(hooks)──► hooks/claude-hook.js ──HTTP local 127.0.0
 
 - Trocar o desenho original: substitua `tools/sprite-original.png` (fundo transparente, mesmas proporções) e rode `python tools/make_assets.py` (precisa de Python + Pillow). Se mudar as proporções, ajuste as coordenadas no topo do script.
 - Textos dos balões: `state.js`. Animações e tempos (piscar, olhar, dormir etc.): `renderer/renderer.js`.
+- Poses dos sprites e texto do prompt: `renderer/poses.js`. Recorte da folha: `renderer/sheet.js`. Folhas do Codex: `renderer/codex.js`.
 - Testes: `npm test`. Capturas dos estados (precisa de ambiente gráfico): `npm run shots`.

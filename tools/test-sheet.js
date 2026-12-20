@@ -25,8 +25,10 @@ for (let i = 0; i < 12; i++) {
 }
 rect(img, 3, 3, 1, 1, [0, 0, 0]);
 assert.strictEqual(sheet.removeBackground(img), true);
-let poses = sheet.split(img, 4, 3);
-assert.strictEqual(poses.length, 12);
+let rows = sheet.split(img, 4, 3);
+assert.deepStrictEqual(rows.map((r) => r.length), [4, 4, 4]);
+let poses = rows.flat();
+assert.deepStrictEqual([poses[0].x, poses[0].y, poses[0].mid], [30, 15, 39.5]);
 poses.forEach((p, i) => {
   assert.deepStrictEqual([p.width, p.height], [80, 100 + (i % 3) * 5], 'pose ' + i); // inclui o pedaço solto
   assert.deepStrictEqual(at(p, 5, 50), [...color(i), 255], 'pose ' + i);
@@ -45,14 +47,15 @@ assert.ok(edge[3] > 100 && edge[3] < 230 && edge[1] < 90, 'sobrou verde: ' + edg
 img = paper(400, 300, [0, 0, 0, 0]);
 for (let i = 0; i < 12; i++) rect(img, (i % 4) * 100 + 10, Math.floor(i / 4) * 100 + 10, 80, 80, color(i));
 rect(img, 80, 50, 40, 5, [0, 0, 0]);
-poses = sheet.split(img, 4, 3);
-assert.strictEqual(poses.length, 12);
+rows = sheet.split(img, 4, 3);
+assert.deepStrictEqual(rows.map((r) => r.length), [4, 4, 4]);
+poses = rows.flat();
 assert.deepStrictEqual([poses[0].width, poses[1].width, poses[5].width], [90, 90, 80]);
 
 // uma folha só com uma linha de 4 poses
 img = paper(400, 100, [0, 0, 0, 0]);
 for (let i = 0; i < 4; i++) rect(img, i * 100 + 10, 5, 80, 90, color(i));
-assert.deepStrictEqual(sheet.split(img, 4, 3).map((p) => p.width), [80, 80, 80, 80]);
+assert.deepStrictEqual(sheet.split(img, 4, 3).map((r) => r.map((p) => p.width)), [[80, 80, 80, 80]]);
 
 // fundo branco: não fura o branco de dentro
 img = paper(50, 50, [255, 255, 255]);
@@ -61,7 +64,6 @@ rect(img, 20, 20, 5, 5, [255, 255, 255]);
 sheet.removeBackground(img);
 assert.strictEqual(at(img, 22, 22)[3], 255);
 assert.strictEqual(at(img, 2, 2)[3], 0);
-assert.deepStrictEqual([sheet.trim(img).width, sheet.trim(img).height], [30, 30]);
 
 // fundo que não é liso e folha vazia
 img = paper(40, 40, [0, 0, 0]);

@@ -1,5 +1,6 @@
 'use strict';
 const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, shell, clipboard } = require('electron');
+const { spawn } = require('child_process');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
@@ -21,7 +22,7 @@ const layout = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'layout
 let win = null;
 let tray = null;
 let customWin = null;
-let lookAround = false; // o mascote em uso veio de uma folha do Codex
+let lookAround = false; // o mascote em uso veio de uma folha de sprites
 let settings = { x: null, y: null, scale: 1, notifications: true, alwaysOnTop: true, hidden: false, pet: null };
 let dragging = null;
 let dragTimer = null;
@@ -42,14 +43,16 @@ function loadSettings() {
     }
   }
 }
+function writeSettings() {
+  clearTimeout(saveTimer);
+  try {
+    fs.mkdirSync(pets.home(), { recursive: true });
+    fs.writeFileSync(pets.settingsFile(), JSON.stringify(settings, null, 2));
+  } catch (_) {}
+}
 function saveSettings() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try {
-      fs.mkdirSync(pets.home(), { recursive: true });
-      fs.writeFileSync(pets.settingsFile(), JSON.stringify(settings, null, 2));
-    } catch (_) {}
-  }, 300);
+  saveTimer = setTimeout(writeSettings, 300);
 }
 
 function geometry() {
@@ -117,6 +120,10 @@ function createWindow() {
     if (!settings.hidden) win.showInactive();
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // se a página do mascote travar e fechar, abre de novo
+  win.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason !== 'clean-exit') setTimeout(() => win && win.reload(), 1000);
+  });
   if (process.env.MASCOTE_DEBUG) {
     win.webContents.on('console-message', (e) => console.log('[renderer]', e.message));
     win.webContents.on('render-process-gone', (_e, d) => console.log('[renderer] gone', d.reason));
@@ -210,6 +217,17 @@ ipcMain.handle('pets-remove', async (_e, id) => {
   return petsState();
 });
 ipcMain.handle('copy-text', (_e, text) => clipboard.writeText(String(text).slice(0, 10000)));
+// põe a folha de exemplo em Downloads e mostra o arquivo, pronto para arrastar para o ChatGPT
+ipcMain.handle('save-example', () => {
+  const file = path.join(app.getPath('downloads'), 'claude-pet-folha-de-exemplo.png');
+  try {
+    fs.copyFileSync(path.join(__dirname, 'assets', 'exemplo-clawd.png'), file);
+  } catch (_) {
+    return { error: 'Não consegui salvar a folha de exemplo em Downloads.' };
+  }
+  shell.showItemInFolder(file);
+  return {};
+});
 ipcMain.on('pets-folder', () => {
   fs.mkdirSync(pets.petsDir(), { recursive: true });
   shell.openPath(pets.petsDir());
@@ -296,8 +314,10 @@ function endDrag() {
 // ---------- olhar para o cursor ----------
 // A janela só percebe o mouse quando ele passa por cima dela. Os mascotes que olham em todas as
 // direções precisam saber dele em volta também; a posição só vai para a própria janela.
-const LOOK_RADIUS = 700;
+// Só acompanha o mouse quando ele chega perto; longe, o pet volta às olhadas normais.
+const LOOK_RADIUS = 320;
 let lastCursor = null;
+let cursorNear = false;
 setInterval(() => {
   if (!lookAround || !win || win.isDestroyed() || !win.isVisible() || dragging) return;
   const p = screen.getCursorScreenPoint();
@@ -305,7 +325,10 @@ setInterval(() => {
   lastCursor = p;
   const b = win.getBounds();
   const at = { x: p.x - b.x, y: p.y - b.y };
-  if (Math.hypot(at.x - b.width / 2, at.y - b.height / 2) < LOOK_RADIUS) win.webContents.send('cursor', at);
+  const near = Math.hypot(at.x - b.width / 2, at.y - b.height / 2) < LOOK_RADIUS;
+  if (near) win.webContents.send('cursor', at);
+  else if (cursorNear) win.webContents.send('cursor', null);
+  cursorNear = near;
 }, 50);
 
 // ---------- menus ----------
@@ -319,6 +342,13 @@ function toggleHidden() {
     settings.hidden = false;
   }
   saveSettings();
+}
+
+function restart() {
+  settings.hidden = false; // quem reinicia quer ver o mascote
+  writeSettings();
+  app.relaunch();
+  app.quit();
 }
 
 function buildMenu() {
@@ -393,6 +423,7 @@ function buildMenu() {
     },
     { type: 'separator' },
     { label: win && win.isVisible() ? 'Ocultar mascote' : 'Mostrar mascote', click: toggleHidden },
+    { label: 'Reiniciar', click: restart },
     { label: 'Sair', click: () => app.quit() },
   ]);
 }
@@ -440,7 +471,29 @@ ipcMain.on('context-menu', popupMenu);
 ipcMain.on('poke', () => {
   tracker.dismiss();
   sendStatus(); // fecha também os balões de "Testar animações", que não passam pelo tracker
+  openClaude();
 });
+
+// Traz a janela do app Claude para a frente (ou abre o app, se estiver fechado).
+function openClaude() {
+  if (process.env.MASCOTE_NO_OPEN === '1') return;
+  const run = (cmd, args) => {
+    try {
+      const child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
+      child.on('error', () => {});
+      child.unref();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  };
+  if (process.platform === 'darwin') return run('open', ['-a', 'Claude']);
+  if (process.platform !== 'win32') return;
+  // instalação antiga (fora da Microsoft Store); senão, o app da Store pelo ID dele
+  const exe = path.join(process.env.LOCALAPPDATA || '', 'AnthropicClaude', 'claude.exe');
+  if (fs.existsSync(exe)) return run(exe, []);
+  run('explorer.exe', ['shell:AppsFolder\\Claude_pzs8sxrjxfjjc!Claude']);
+}
 
 // ---------- ciclo de vida ----------
 if (!app.requestSingleInstanceLock()) {

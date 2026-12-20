@@ -24,32 +24,41 @@
       <fieldset>
         <legend>Aparência</legend>
         <label><input type="radio" name="kind" value="color" checked> Mudar a cor do original</label>
-        <label><input type="radio" name="kind" value="sprites"> Usar meus sprites</label>
+        <label><input type="radio" name="kind" value="sheet"> Usar minha folha de sprites</label>
       </fieldset>
       <div id="color-box">
         <div id="swatches"></div>
         <label class="inline">Outra cor <input id="color" type="color" value="#3b82f6"></label>
       </div>
-      <div id="sprites-box" hidden>
+      <div id="sheet-box" hidden>
         <section>
-          <h2>Ainda não tem os sprites?</h2>
-          <label class="field">Como é o seu personagem?
-            <input id="description" type="text" maxlength="400" placeholder="Ex.: um gato laranja filhote, orelhas grandes" autocomplete="off">
-          </label>
-          <button type="button" id="copy">Copiar prompt para o ChatGPT</button>
-          <p class="hint">Cole no ChatGPT e, se tiver uma imagem do personagem, anexe junto. Depois baixe a imagem que ele criar e envie aqui embaixo.</p>
-        </section>
-        <section>
-          <h2>Enviar os sprites</h2>
+          <h2>Enviar a folha de sprites</h2>
           <label id="drop">
-            <input id="file" type="file" multiple accept="image/png,image/webp,image/jpeg">
+            <input id="file" type="file" accept="image/png,image/webp,image/jpeg">
             <span>Arraste para cá ou clique para escolher</span>
           </label>
-          <p class="hint">Pode ser uma folha com as 12 poses, vários arquivos na ordem abaixo ou a folha completa de um pet do Codex. O fundo liso é removido e as poses são recortadas sozinhas.</p>
+          <p class="hint">Uma imagem só, com a folha completa: 8 colunas e 11 linhas, uma animação por linha. O fundo liso é removido sozinho. A folha de um pet do Codex também serve.</p>
           <p id="notice" role="status"></p>
-          <div id="poses"></div>
-          <p id="poses-hint" class="hint">Clique numa pose para trocar só ela. Se faltar alguma, o mascote usa a mais parecida.</p>
-          <input id="pose-file" type="file" accept="image/png,image/webp,image/jpeg" tabindex="-1" aria-hidden="true">
+        </section>
+        <section>
+          <h2>Ainda não tem a folha? Crie no ChatGPT</h2>
+          <div class="guide">
+            <img src="../assets/exemplo-clawd.png" alt="Folha de exemplo, com todas as animações do Clawd">
+            <ol>
+              <li>
+                <label class="field">Descreva o seu personagem
+                  <input id="description" type="text" maxlength="400" placeholder="Ex.: um gato laranja filhote, orelhas grandes" autocomplete="off">
+                </label>
+                <button type="button" id="copy">Copiar prompt</button>
+              </li>
+              <li>
+                <b>Salve a folha de exemplo.</b> Ela mostra ao ChatGPT onde fica cada quadro.
+                <button type="button" id="example">Salvar folha de exemplo</button>
+              </li>
+              <li><b>No ChatGPT</b>, cole o prompt e anexe a folha de exemplo. Se tiver uma imagem do personagem, anexe também.</li>
+              <li><b>Envie aqui em cima</b> a folha que ele criar.</li>
+            </ol>
+          </div>
         </section>
       </div>
       <p id="error" role="alert"></p>
@@ -60,7 +69,7 @@
     </form>
     <p class="hint">Seus mascotes ficam só neste computador.</p>
   </main>
-  <script src="poses.js"></script>
+  <script src="prompt.js"></script>
   <script src="sheet.js"></script>
   <script src="codex.js"></script>
   <script src="sprite.js"></script>

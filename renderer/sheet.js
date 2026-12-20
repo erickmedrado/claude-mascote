@@ -1,7 +1,7 @@
 'use strict';
 /**
- * Transforma uma folha de sprites em desenhos separados: remove o fundo liso e acha cada
- * desenho pela forma, sem depender de uma grade exata (as IAs raramente acertam a grade).
+ * Prepara a folha de sprites enviada: remove o fundo liso e acha cada desenho pela forma, sem
+ * depender de uma grade exata (as IAs raramente acertam a grade).
  * Trabalha só com { data, width, height } (RGBA), para poder ser testado com `npm test`.
  */
 const petSheet = (() => {
@@ -68,43 +68,32 @@ const petSheet = (() => {
   }
 
   /**
-   * O contorno do desenho vem misturado com a cor de recorte. Compara cada ponto da borda com a
-   * cor do desenho logo ao lado para saber quanto é fundo, e tira essa parte.
+   * O contorno do desenho vem misturado com a cor de recorte. O quanto ele "puxa" para essa cor
+   * diz quanto é fundo; essa parte sai da cor e vira transparência, e o traço continua no lugar.
    */
   function cleanEdges({ data: p, width: w, height: h }, gone, bg, key) {
     const src = p.slice();
+    const full = key(...bg);
     for (let n = 0; n < gone.length; n++) {
       if (gone[n]) continue;
       const x = n % w;
       const y = (n - x) / w;
       let edge = false;
-      let best = n; // vizinho mais diferente do fundo = cor do desenho sem mistura
+      let inner = full; // o menor puxão em volta: como é o desenho sem mistura
       for (let ny = Math.max(0, y - 2); ny <= Math.min(h - 1, y + 2); ny++) {
         for (let nx = Math.max(0, x - 2); nx <= Math.min(w - 1, x + 2); nx++) {
           const m = ny * w + nx;
           if (gone[m]) edge = true;
-          else if (dist(src, m * 4, bg) > dist(src, best * 4, bg)) best = m;
+          else inner = Math.min(inner, key(src[m * 4], src[m * 4 + 1], src[m * 4 + 2]));
         }
       }
       if (!edge) continue;
       const i = n * 4;
-      let dot = 0;
-      let len = 0;
-      for (let c = 0; c < 3; c++) {
-        const f = src[best * 4 + c] - bg[c];
-        dot += (src[i + c] - bg[c]) * f;
-        len += f * f;
-      }
-      let a = Math.min(1, Math.max(0.05, dot / len));
-      if (key(src[i], src[i + 1], src[i + 2]) > key(src[best * 4], src[best * 4 + 1], src[best * 4 + 2]) + 8) {
-        for (let c = 0; c < 3; c++) p[i + c] = src[best * 4 + c];
-      } else a = 1;
-      // traço fino (bigode): até o ponto mais limpo ainda tem um pouco do fundo
-      const left = Math.max(0, key(p[i], p[i + 1], p[i + 2]) / key(...bg));
-      if (left > 0 && left < 0.95) {
-        for (let c = 0; c < 3; c++) p[i + c] = (p[i + c] - bg[c] * left) / (1 - left); // o array limita a 0..255
-        a *= 1 - left;
-      }
+      const pull = key(src[i], src[i + 1], src[i + 2]);
+      const clean = inner < 0 ? inner / 2 : inner; // o traço costuma ser mais neutro que o miolo
+      if (pull <= clean) continue;
+      const a = Math.max(0.05, (full - pull) / (full - clean));
+      for (let c = 0; c < 3; c++) p[i + c] = (src[i + c] - bg[c] * (1 - a)) / a; // o array limita a 0..255
       p[i + 3] = src[i + 3] * a;
     }
   }
@@ -146,8 +135,8 @@ const petSheet = (() => {
   const cy = (b) => (b.y0 + b.y1) / 2;
   const gap = (a, b) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.y0 - b.y1, b.y0 - a.y1));
 
-  /** Ordem de leitura: linha por linha, da esquerda para a direita. */
-  function readingOrder(list) {
+  /** Agrupa em linhas, de cima para baixo, cada uma da esquerda para a direita. */
+  function toRows(list) {
     const heights = list.map((b) => b.y1 - b.y0).sort((a, b) => a - b);
     const tall = heights[heights.length >> 1];
     const rows = [];
@@ -156,17 +145,22 @@ const petSheet = (() => {
       if (row && cy(b) - row.reduce((s, r) => s + cy(r), 0) / row.length < tall * 0.5) row.push(b);
       else rows.push([b]);
     }
-    return rows.flatMap((r) => r.sort((a, c) => cx(a) - cx(c)));
+    return rows.map((r) => r.sort((a, c) => cx(a) - cx(c)));
   }
 
-  /** Copia para uma imagem nova os pontos cujo dono é `owner`, já sem as sobras em volta. */
+  /**
+   * Copia para uma imagem nova os pontos cujo dono é `owner`, já sem as sobras em volta.
+   * x e y são a posição na folha; mid é o centro de massa, que quase não muda se um braço se estica.
+   */
   function extract(img, ownerOf, owner) {
     const { data: p, width: w, height: h } = img;
-    let [x0, y0, x1, y1] = [w, h, -1, -1];
+    let [x0, y0, x1, y1, sum, count] = [w, h, -1, -1, 0, 0];
     for (let n = 0; n < w * h; n++) {
       if (p[n * 4 + 3] < SOLID || ownerOf(n) !== owner) continue;
       const x = n % w;
       const y = (n - x) / w;
+      sum += x;
+      count++;
       if (x < x0) x0 = x;
       if (x > x1) x1 = x;
       if (y < y0) y0 = y;
@@ -184,13 +178,12 @@ const petSheet = (() => {
         if (o === owner || !o) data.set(p.subarray(n * 4, n * 4 + 4), (y * width + x) * 4);
       }
     }
-    return { data, width, height };
+    return { data, width, height, x: x0, y: y0, mid: sum / count - x0 };
   }
 
   /**
-   * Separa os desenhos de uma folha já sem fundo, em ordem de leitura.
-   * cols x rows é a grade esperada, usada só quando há desenhos encostados um no outro numa
-   * folha completa (um arquivo também pode trazer só uma linha, ou uma pose).
+   * Separa os desenhos de uma folha já sem fundo. Devolve as linhas, cada uma com seus desenhos.
+   * cols x rows é a grade esperada, usada só quando há desenhos encostados um no outro.
    */
   function split(img, cols, rows) {
     const { width: w, height: h } = img;
@@ -212,11 +205,15 @@ const petSheet = (() => {
         return o === -1 ? cellAt(n % w, Math.floor(n / w)) : o;
       };
       const all = [];
-      for (let c = 1; c <= cols * rows; c++) all.push(extract(img, ownerOf, c));
-      return all;
+      for (let r = 0; r < rows; r++) {
+        all.push([]);
+        for (let c = 1; c <= cols; c++) all[r].push(extract(img, ownerOf, r * cols + c));
+      }
+      return all.map((row) => row.filter(Boolean)).filter((row) => row.length);
     }
 
-    const ordered = readingOrder(main);
+    const lines = toRows(main);
+    const ordered = lines.flat();
     ordered.forEach((b, i) => (owner[b.id] = i + 1));
     const speck = typical * 0.0005;
     for (const b of blobs) {
@@ -226,19 +223,9 @@ const petSheet = (() => {
       owner[b.id] = b.area > speck && gap(b, near) < cellW * 0.25 ? owner[near.id] : -1;
     }
     const ownerOf = (n) => owner[labels[n]];
-    return ordered.map((_, i) => extract(img, ownerOf, i + 1));
+    return lines.map((row) => row.map((b) => extract(img, ownerOf, owner[b.id])));
   }
 
-  /** A imagem inteira como um desenho só, sem as sobras em volta. */
-  const trim = (img) => extract(img, () => 1, 1);
-
-  /** Área ocupada, para igualar o tamanho de desenhos vindos de arquivos diferentes. */
-  function area({ data: p }) {
-    let n = 0;
-    for (let i = 3; i < p.length; i += 4) if (p[i] >= SOLID) n++;
-    return n;
-  }
-
-  return { removeBackground, split, trim, area };
+  return { removeBackground, split };
 })();
 if (typeof module !== 'undefined') module.exports = petSheet;

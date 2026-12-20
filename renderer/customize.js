@@ -3,25 +3,19 @@
   const api = window.petsApi;
   const $ = (id) => document.getElementById(id);
   const COLORS = ['#3b82f6', '#22c55e', '#a855f7', '#ec4899', '#ef4444', '#facc15', '#14b8a6', '#9ca3af', '#2b2b33'];
-  const MAX_SHEET = 2048; // maior lado da folha ao recortar
-  const MAX_CODEX = 4096; // a folha do Codex não é reduzida, para os quadros não saírem do lugar
-  const MAX_POSE = 512; // maior lado de uma pose salva
-  const { POSES, COLS, ROWS } = petPoses;
+  const MAX_SIDE = 4096; // maior lado da folha enviada
 
   let state = await api.list();
   const layout = state.layout;
   const parts = await petSprite.loadParts();
   let draft = null; // mascote em edição; null = original
-  let frames = {}; // poses do mascote em edição, já carregadas: id -> imagem
-  let codex = null; // folha do Codex do mascote em edição, já recortada em quadros
-  let clickedPose = null; // pose que está sendo trocada
+  let frames = null; // folha do mascote em edição, já recortada em quadros
 
   // ---------- desenho ----------
-  const loadFrames = async (poses) =>
-    Object.fromEntries(await Promise.all(Object.entries(poses || {}).map(async ([id, src]) => [id, await petSprite.loadImage(src)])));
+  const cutFrames = async (sheet) => petCodex.slice(await petSprite.loadImage(sheet));
 
   function clear(canvas) {
-    const g = canvas.getContext('2d');
+    const g = canvas.getContext('2d', { willReadFrequently: true }); // não some se o processo de vídeo reiniciar
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.clearRect(0, 0, canvas.width, canvas.height);
     g.imageSmoothingQuality = 'high';
@@ -47,73 +41,41 @@
     for (const cx of [e.cxLeft, e.cxRight]) g.fillRect(cx - e.w / 2, e.cy - e.h / 2, e.w, e.h);
   }
 
-  // prévia dos sprites: passa por todas as situações, uma de cada vez
+  // prévia da folha: passa por todas as animações, uma de cada vez
   const SCENES = [
-    { label: 'Parado', codex: 'idle', secs: 2.4, at: (t) => (t > 0.8 && t < 1 ? 'blink' : t > 1.4 ? 'look' : 'idle') },
-    { label: 'Trabalhando', codex: 'work', secs: 2, at: (t) => (Math.floor(t * 4.4) % 2 ? 'work2' : 'work1') },
-    { label: 'Chamando você', codex: 'wave', secs: 2, at: () => 'attention', hop: 1.7 },
-    { label: 'Terminou', codex: 'jump', secs: 1.65, at: () => 'happy', hop: 1.8 },
-    { label: 'Correndo', codex: 'runRight', secs: 2.2, at: (t) => ['run1', 'run2', 'run3', 'run2'][Math.floor(t * 9) % 4] },
-    { label: 'Pendurado', codex: 'held', secs: 1.4, at: () => 'held' },
-    { label: 'Dormindo', codex: 'sleep', secs: 1.8, at: () => 'sleep' },
+    { label: 'Parado', anim: 'idle', secs: 2.4 },
+    { label: 'Seguindo o cursor', anim: 'look', secs: 2.4 },
+    { label: 'Trabalhando', anim: 'work', secs: 4.6 },
+    { label: 'Chamando você', anim: 'wave', secs: 2 },
+    { label: 'Terminou', anim: 'jump', secs: 1.65 },
+    { label: 'Correndo', anim: 'runRight', secs: 1.6 },
+    { label: 'Correndo', anim: 'runLeft', secs: 1.6 },
+    { label: 'Pendurado', anim: 'held', secs: 1.4 },
+    { label: 'Dormindo', anim: 'sleep', secs: 1.8 },
   ];
-  const LOOK_SCENE = { label: 'Olhando em volta', codex: 'look', secs: 2.4 };
   function playPreview(ms) {
     requestAnimationFrame(playPreview);
-    if (!draft || draft.kind !== 'sprites' || !(codex || frames.idle)) return;
-    const scenes = codex && petCodex.canLook(codex.counts) ? [SCENES[0], LOOK_SCENE, ...SCENES.slice(1)] : SCENES;
+    if (!draft || draft.kind !== 'sheet' || !frames) return;
+    const scenes = SCENES.filter((c) => c.anim !== 'look' || petCodex.canLook(frames.counts));
     let t = (ms / 1000) % scenes.reduce((s, c) => s + c.secs, 0);
     const scene = scenes.find((c) => (t < c.secs ? true : ((t -= c.secs), false))) || scenes[0];
     if ($('preview-label').textContent !== scene.label) $('preview-label').textContent = scene.label;
-    if (codex) return drawCodex($('preview'), petCodex.frame(codex.counts, scene.codex, t, Math.floor((t / scene.secs) * 16)));
+    const [row, col] = petCodex.frame(frames.counts, scene.anim, t, Math.floor((t / scene.secs) * 16));
+    const { img } = frames.cells[row][col];
     const canvas = $('preview');
-    const g = clear(canvas);
-    const k = (petSprite.spriteScale(frames, layout) * canvas.height) / 1000;
-    const img = frames[petPoses.resolve(frames, scene.at(t))];
-    const hop = scene.hop ? Math.abs(Math.sin(t * scene.hop * Math.PI)) * 24 : 0;
-    g.drawImage(img, (canvas.width - img.width * k) / 2, canvas.height - img.height * k - hop, img.width * k, img.height * k);
-  }
-
-  function drawCodex(canvas, [row, col]) {
-    const g = clear(canvas);
-    const { img } = codex.cells[row][col];
-    const k = (petCodex.scale(codex, layout) * canvas.height) / 1000;
-    const floor = codex.idle.y1 + 1;
-    g.drawImage(img, (canvas.width - img.width * k) / 2, canvas.height - floor * k, img.width * k, img.height * k);
+    const k = (petCodex.scale(frames, layout) * canvas.height) / 1000;
+    clear(canvas).drawImage(img, (canvas.width - img.width * k) / 2, canvas.height - frames.floor * k, img.width * k, img.height * k);
   }
 
   function renderPreview() {
-    const sprites = draft && draft.kind === 'sprites';
-    if (sprites && (codex || frames.idle)) return; // a animação cuida
-    $('preview-label').textContent = sprites ? 'Envie os sprites para ver a animação' : '';
-    if (sprites) clear($('preview'));
+    const isSheet = draft && draft.kind === 'sheet';
+    if (isSheet && frames) return; // a animação cuida
+    $('preview-label').textContent = isSheet ? 'Envie a folha de sprites para ver a animação' : '';
+    if (isSheet) clear($('preview'));
     else drawColored($('preview'), draft && draft.color);
   }
 
-  function renderPoses() {
-    $('poses').hidden = $('poses-hint').hidden = !!codex; // a folha do Codex já vem completa
-    $('poses').replaceChildren(
-      ...POSES.map((pose, i) => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = frames[pose.id] ? 'pose' : 'pose missing';
-        b.setAttribute('aria-label', `${pose.label}: ${frames[pose.id] ? 'trocar' : 'enviar'} pose`);
-        const c = document.createElement('canvas');
-        c.width = 176;
-        c.height = 132;
-        if (frames[pose.id]) drawFit(c, frames[pose.id]);
-        b.append(c, `${i + 1}. ${pose.label}`);
-        b.onclick = () => {
-          clickedPose = pose.id;
-          $('pose-file').value = '';
-          $('pose-file').click();
-        };
-        return b;
-      })
-    );
-  }
-
-  // ---------- sprites enviados ----------
+  // ---------- folha enviada ----------
   function newCanvas(w, h) {
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(w));
@@ -122,114 +84,59 @@
     g.imageSmoothingQuality = 'high';
     return [c, g];
   }
-  function toPixels(img, max) {
-    const k = Math.min(1, max / Math.max(img.width, img.height));
-    const [c, g] = newCanvas(img.width * k, img.height * k);
-    g.drawImage(img, 0, 0, c.width, c.height);
-    return g.getImageData(0, 0, c.width, c.height);
+  function toCanvas({ data, width, height }) {
+    const [c, g] = newCanvas(width, height);
+    g.putImageData(new ImageData(data, width, height), 0, 0);
+    return c;
   }
-  function toPng(pixels, k) {
-    const [full, g] = newCanvas(pixels.width, pixels.height);
-    g.putImageData(new ImageData(pixels.data, pixels.width, pixels.height), 0, 0);
-    const [c, out] = newCanvas(pixels.width * k, pixels.height * k);
-    out.drawImage(full, 0, 0, c.width, c.height);
-    return c.toDataURL('image/png');
-  }
-  async function openFile(file, use) {
+  async function readFile(file) {
     const url = URL.createObjectURL(file);
     try {
-      return use(await petSprite.loadImage(url));
+      const img = await petSprite.loadImage(url);
+      const k = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+      const [c, g] = newCanvas(img.width * k, img.height * k);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      return g.getImageData(0, 0, c.width, c.height);
     } catch (_) {
       throw new Error(`Não consegui abrir "${file.name}". Use PNG, WebP ou JPG.`);
     } finally {
       URL.revokeObjectURL(url);
     }
   }
-  const readFile = (file, max = MAX_SHEET) => openFile(file, (img) => toPixels(img, max));
-  const isCodexSheet = (file) => openFile(file, (img) => petCodex.detect(img.width, img.height) > 0);
-  function cutBackground(pixels, file) {
-    if (!petSheet.removeBackground(pixels)) {
-      throw new Error(`O fundo de "${file.name}" não é liso. Peça um fundo de uma cor só, sem cenário nem xadrez.`);
+
+  /** Tira o fundo e, se os desenhos não estiverem certinhos na grade, realinha todos. */
+  async function addSheet(target, files) {
+    if (files.length > 1) throw new Error('Envie uma imagem só, com a folha completa.');
+    const pixels = await readFile(files[0]);
+    if (!petSheet.removeBackground(pixels)) throw new Error('O fundo da folha não é liso. Peça um fundo de uma cor só, sem cenário nem xadrez.');
+    let canvas;
+    if (petCodex.onGrid(pixels)) canvas = toCanvas(pixels);
+    else {
+      const { width, height, items } = petCodex.arrange(petSheet.split(pixels, 8, pixels.height / pixels.width > 1.35 ? 11 : 9));
+      const [c, g] = newCanvas(width, height);
+      for (const { sprite, x, y, w, h } of items) g.drawImage(toCanvas(sprite), x, y, w, h);
+      canvas = c;
     }
-  }
-  const meanArea = (list) => list.reduce((s, p) => s + petSheet.area(p), 0) / list.length;
-
-  async function setPoses(target, poses) {
-    const loaded = await loadFrames(poses);
-    if (draft !== target) return; // abriram outro mascote enquanto recortava
-    draft.poses = poses;
-    draft.sheet = null;
-    frames = loaded;
-    codex = null;
-    renderForm();
-  }
-
-  /** Folha de pet do Codex: guardada inteira, com todos os quadros. */
-  async function setCodexSheet(target, file) {
-    const pixels = await readFile(file, MAX_CODEX);
-    cutBackground(pixels, file);
-    const sheet = toPng(pixels, 1);
-    const sliced = petCodex.slice(await petSprite.loadImage(sheet));
-    if (draft !== target) return '';
+    const sheet = canvas.toDataURL('image/png');
+    const cut = await cutFrames(sheet);
+    if (draft !== target) return ''; // abriram outro mascote enquanto recortava
     draft.sheet = sheet;
-    codex = sliced;
+    frames = cut;
     renderForm();
-    const total = sliced.counts.reduce((a, b) => a + b, 0);
-    return `Folha do Codex reconhecida: ${total} quadros${petCodex.canLook(sliced.counts) ? ', com o olhar em 16 direções' : ''}.`;
+    const total = cut.counts.reduce((a, b) => a + b, 0);
+    return petCodex.canLook(cut.counts)
+      ? `Folha pronta: ${total} quadros, com o olhar seguindo o cursor.`
+      : `Folha pronta: ${total} quadros. Sem as 2 últimas linhas completas (8 quadros cada), ele não segue o cursor.`;
   }
 
-  /** Uma folha com várias poses, ou vários arquivos em ordem de nome. */
-  async function addSheets(target, fileList) {
-    const files = [...fileList].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
-    if (files.length === 1 && (await isCodexSheet(files[0]))) return setCodexSheet(target, files[0]);
-    const found = [];
-    let firstArea = 0;
-    for (const file of files) {
-      const pixels = await readFile(file);
-      cutBackground(pixels, file);
-      const list = petSheet.split(pixels, COLS, ROWS);
-      const real = list.filter(Boolean);
-      if (!real.length) throw new Error(`Não achei nenhum desenho em "${file.name}".`);
-      // arquivos com resoluções diferentes: iguala o tamanho do personagem pelo primeiro
-      firstArea = firstArea || meanArea(real);
-      const k = Math.sqrt(firstArea / meanArea(real));
-      for (const p of list) found.push(p && { pixels: p, k });
-    }
-    const used = found.slice(0, POSES.length);
-    const biggest = Math.max(...used.filter(Boolean).map((f) => Math.max(f.pixels.width, f.pixels.height) * f.k));
-    const shrink = Math.min(1, MAX_POSE / biggest);
-    const poses = used.length > 1 ? {} : { ...target.poses }; // uma pose só não apaga as outras
-    used.forEach((f, i) => {
-      if (f) poses[POSES[i].id] = toPng(f.pixels, f.k * shrink);
-    });
-    await setPoses(target, poses);
-    const n = found.filter(Boolean).length;
-    if (n === POSES.length) return 'As 12 poses foram recortadas. Confira se cada uma está no lugar certo.';
-    if (n > POSES.length) return `Achei ${n} desenhos e usei os 12 primeiros. Confira se cada um está no lugar certo.`;
-    return `Achei ${n} de 12 poses. Confira abaixo e complete as que faltam, se quiser.`;
-  }
-
-  async function replacePose(target, id, file) {
-    const pixels = await readFile(file);
-    cutBackground(pixels, file);
-    const pose = petSheet.trim(pixels);
-    if (!pose) throw new Error(`Não achei nenhum desenho em "${file.name}".`);
-    let k = Math.min(1, MAX_POSE / Math.max(pose.width, pose.height));
-    const others = Object.keys(frames).filter((o) => o !== id);
-    const ref = frames[others.includes('idle') ? 'idle' : others[0]];
-    if (ref) k = Math.sqrt(petSheet.area(toPixels(ref, Infinity)) / petSheet.area(pose)); // mesmo tamanho das outras
-    await setPoses(target, { ...target.poses, [id]: toPng(pose, k) });
-    return '';
-  }
-
-  async function upload(work) {
+  async function upload(files) {
     const target = draft;
     $('error').textContent = '';
-    $('notice').textContent = 'Recortando…';
+    $('notice').textContent = 'Preparando a folha…';
     await new Promise((r) => setTimeout(r, 30)); // deixa o aviso aparecer antes do trabalho pesado
     let notice = '';
     try {
-      notice = await work(target);
+      notice = await addSheet(target, files);
     } catch (err) {
       if (draft === target) showError(err.message);
     }
@@ -253,8 +160,7 @@
         const c = document.createElement('canvas');
         c.width = 88;
         c.height = 66;
-        if (pet && pet.kind === 'sprites') petSprite.loadImage(pet.poses.idle).then((img) => drawFit(c, img), () => {});
-        else if (pet && pet.kind === 'sheet') drawSheetThumb(c, pet.sheet).catch(() => {});
+        if (pet && pet.sheet) drawSheetThumb(c, pet.sheet).catch(() => {});
         else drawColored(c, pet && pet.color);
         const name = document.createElement('span');
         name.textContent = pet ? pet.name : 'Original';
@@ -268,7 +174,7 @@
   }
 
   async function drawSheetThumb(canvas, sheet) {
-    const { cells, idle } = petCodex.slice(await petSprite.loadImage(sheet));
+    const { cells, idle } = await cutFrames(sheet);
     const w = idle.x1 - idle.x0 + 1;
     const h = idle.y1 - idle.y0 + 1;
     const [c, g] = newCanvas(w, h);
@@ -281,12 +187,11 @@
     $('original-note').hidden = !!draft;
     $('error').textContent = '';
     if (draft) {
-      const isSprites = draft.kind === 'sprites';
+      const isSheet = draft.kind === 'sheet';
       $('name').value = draft.name;
       document.querySelector(`input[name="kind"][value="${draft.kind}"]`).checked = true;
-      $('color-box').hidden = isSprites;
-      $('sprites-box').hidden = !isSprites;
-      if (isSprites) renderPoses();
+      $('color-box').hidden = isSheet;
+      $('sheet-box').hidden = !isSheet;
       $('color').value = draft.color;
       for (const s of $('swatches').children) s.setAttribute('aria-pressed', String(s.dataset.color === draft.color));
       $('remove').hidden = !draft.id;
@@ -295,21 +200,17 @@
   }
 
   async function edit(pet) {
-    // para quem edita, a folha do Codex também é "usar meus sprites"
-    const next = pet && { color: COLORS[0], poses: {}, sheet: null, ...pet, kind: pet.kind === 'color' ? 'color' : 'sprites' };
+    const next = pet && { color: COLORS[0], sheet: null, ...pet };
     draft = next;
-    frames = {};
-    codex = null;
+    frames = null;
     $('file').value = '';
     $('description').value = '';
-    $('notice').textContent = '';
+    $('notice').textContent = pet && pet.id && pet.kind === 'sheet' && !pet.sheet ? 'Este mascote é do formato antigo, com poucas poses. Envie a folha completa e salve.' : '';
     renderForm();
-    if (!pet || next.kind === 'color') return;
-    const loaded = await loadFrames(pet.poses).catch(() => ({}));
-    const sliced = pet.sheet ? await petSprite.loadImage(pet.sheet).then(petCodex.slice).catch(() => null) : null;
+    if (!pet || !pet.sheet) return;
+    const cut = await cutFrames(pet.sheet).catch(() => null);
     if (draft !== next) return; // já abriram outro
-    frames = loaded;
-    codex = sliced;
+    frames = cut;
     renderForm();
   }
 
@@ -350,19 +251,20 @@
   $('file').onchange = () => {
     const files = [...$('file').files];
     $('file').value = ''; // permite escolher o mesmo arquivo de novo
-    if (files.length) upload((target) => addSheets(target, files));
-  };
-  $('pose-file').onchange = () => {
-    const file = $('pose-file').files[0];
-    const id = clickedPose;
-    if (file) upload((target) => replacePose(target, id, file));
+    if (files.length) upload(files);
   };
   let copied = 0;
   $('copy').onclick = async () => {
-    await api.copyText(petPoses.buildPrompt($('description').value));
+    await api.copyText(petPrompt($('description').value));
     $('copy').textContent = 'Prompt copiado!';
     clearTimeout(copied);
-    copied = setTimeout(() => ($('copy').textContent = 'Copiar prompt para o ChatGPT'), 2500);
+    copied = setTimeout(() => ($('copy').textContent = 'Copiar prompt'), 2500);
+  };
+  $('example').onclick = async () => {
+    const { error } = await api.saveExample();
+    if (error) return showError(error);
+    $('example').textContent = 'Salva em Downloads!';
+    setTimeout(() => ($('example').textContent = 'Salvar folha de exemplo'), 2500);
   };
   window.addEventListener('dragover', (e) => {
     e.preventDefault();
@@ -372,7 +274,7 @@
     e.preventDefault();
     $('drop').classList.remove('over');
     const files = [...e.dataTransfer.files];
-    if (files.length && draft && draft.kind === 'sprites') upload((target) => addSheets(target, files));
+    if (files.length && draft && draft.kind === 'sheet') upload(files);
   });
   $('new').onclick = () => {
     for (const b of $('pets').children) b.setAttribute('aria-pressed', 'false');
@@ -383,9 +285,8 @@
   $('remove').onclick = async () => update(await api.remove(draft.id));
   $('form').onsubmit = async (e) => {
     e.preventDefault();
-    const { id, name, color, poses, sheet } = draft;
-    const kind = draft.kind === 'sprites' && sheet ? 'sheet' : draft.kind;
-    update(await api.save({ id, name, kind, color, poses, sheet }));
+    const { id, name, kind, color, sheet } = draft;
+    update(await api.save({ id, name, kind, color, sheet }));
   };
 
   update(state);

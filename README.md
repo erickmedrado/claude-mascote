@@ -33,7 +33,7 @@ Para remover os hooks: `Remover hooks.bat` (ou `npm run uninstall-hooks`).
 
 - **Arrastar:** segure o botão esquerdo no mascote e mova.
 - **Clique:** ele "toma um susto", e o clique fecha o balão e dá o aviso como visto.
-- **Botão direito** (ou ícone na bandeja do sistema): escolher ou personalizar o mascote, tamanho (Pequeno/Médio/Grande), ligar/desligar balões, sempre no topo, iniciar com o Windows, ocultar, sair e **Testar animações** para ver cada estado sem precisar do Claude Code.
+- **Botão direito** (ou ícone na bandeja do sistema): escolher ou personalizar o mascote, tamanho (Pequeno/Médio/Grande), ligar/desligar balões, sempre no topo, iniciar com o Windows, ocultar, reiniciar, sair e **Testar animações** para ver cada estado sem precisar do Claude Code.
 - Áreas transparentes da janela não bloqueiam cliques: só o corpo do mascote e o balão "pegam" o mouse.
 
 ## Criar o seu mascote
@@ -41,19 +41,24 @@ Para remover os hooks: `Remover hooks.bat` (ou `npm run uninstall-hooks`).
 Botão direito > **Mascote** > **Personalizar…**. Dá para criar quantos quiser, de dois jeitos:
 
 - **Mudar a cor** do mascote original, que mantém todas as animações.
-- **Usar seus sprites**, para ter um personagem próprio e animado. Envie uma folha com as 12 poses (4 colunas x 3 linhas) ou vários arquivos na mesma ordem. O app remove o fundo liso, acha cada desenho e recorta sozinho.
+- **Usar sua folha de sprites**, para ter um personagem próprio com todas as animações.
 
-| | 1 | 2 | 3 | 4 |
-|---|---|---|---|---|
-| **Linha 1** | parado | piscando | olhando para a direita | dormindo |
-| **Linha 2** | trabalhando 1 | trabalhando 2 | chamando você | comemorando |
-| **Linha 3** | correndo 1 | correndo 2 | correndo 3 | pendurado |
+A folha é uma imagem só, com 8 colunas e 11 linhas (1536x2288, quadros de 192x208), uma animação por linha, como em [`assets/exemplo-clawd.png`](assets/exemplo-clawd.png):
 
-Os desenhos de lado olham para a direita; o app espelha para a esquerda. Só a pose "parado" é obrigatória: se faltar outra, o mascote usa a mais parecida.
+| Linha | Animação | Quadros |
+|---|---|---|
+| 1 | parado, respirando e piscando | 6 ou 7 |
+| 2 e 3 | correndo para a direita e para a esquerda | 8 cada |
+| 4 | acenando (quando precisa de você) | 4 |
+| 5 | pulando (quando termina) | 5 |
+| 6 | desanimado e encolhido (usado para dormir) | 8 |
+| 7 | esperando, inclinando a cabeça | 6 |
+| 8 e 9 | trabalhando e analisando | 6 cada |
+| 10 e 11 | olhando em 16 direções, de cima em sentido horário (segue o cursor) | 8 cada |
 
-**Tem um pet do Codex?** Envie a folha completa dele (8 colunas de quadros de 192x208, com 9 ou 11 linhas). Ela é reconhecida sozinha e usada inteira: todos os quadros de corrida, trabalho, aceno e pulo e, nas folhas de 11 linhas, o olhar seguindo o cursor em 16 direções.
+É o formato dos pets do Codex, então a folha de um deles funciona direto. As de 9 linhas também, só que sem seguir o cursor. O fundo liso é removido e, se os desenhos não estiverem certinhos na grade, o app realinha sozinho.
 
-Não tem os sprites? Clique em **Copiar prompt para o ChatGPT**, cole lá (de preferência com uma imagem do personagem anexada) e envie a folha que ele gerar.
+**Não tem a folha?** Dá para criar no ChatGPT. Na janela de personalização, clique em **Copiar prompt** e em **Salvar folha de exemplo**. No ChatGPT, cole o prompt e anexe a folha de exemplo e, se tiver, uma imagem do personagem. Depois é só enviar a folha que ele criar.
 
 Seus mascotes e as configurações ficam só no seu computador, em `~/.claude-pet` (no Windows, `C:\Users\SeuNome\.claude-pet`). Essa pasta fica fora do projeto, então nada dela entra no Git.
 
@@ -80,5 +85,5 @@ Claude Code ──(hooks)──► hooks/claude-hook.js ──HTTP local 127.0.0
 
 - Trocar o desenho original: substitua `tools/sprite-original.png` (fundo transparente, mesmas proporções) e rode `python tools/make_assets.py` (precisa de Python + Pillow). Se mudar as proporções, ajuste as coordenadas no topo do script.
 - Textos dos balões: `state.js`. Animações e tempos (piscar, olhar, dormir etc.): `renderer/renderer.js`.
-- Poses dos sprites e texto do prompt: `renderer/poses.js`. Recorte da folha: `renderer/sheet.js`. Folhas do Codex: `renderer/codex.js`.
+- Folha de sprites: formato e animações em `renderer/codex.js`, remoção do fundo e recorte em `renderer/sheet.js`, texto do prompt em `renderer/prompt.js`.
 - Testes: `npm test`. Capturas dos estados (precisa de ambiente gráfico): `npm run shots`.

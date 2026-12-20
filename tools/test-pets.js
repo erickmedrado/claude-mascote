@@ -7,7 +7,7 @@ const path = require('path');
 // por padrão, tudo fica fora da pasta do projeto (que vai para o GitHub)
 delete process.env.CLAUDE_PET_HOME;
 const pets = require('../pets');
-const { resolve, buildPrompt } = require('../renderer/poses');
+const petPrompt = require('../renderer/prompt');
 const root = path.resolve(__dirname, '..');
 assert.strictEqual(pets.home(), path.join(os.homedir(), '.claude-pet'));
 assert.ok(path.relative(root, pets.petsDir()).startsWith('..') || path.isAbsolute(path.relative(root, pets.petsDir())));
@@ -20,46 +20,40 @@ assert.deepStrictEqual(pets.listPets(), []);
 const blue = pets.savePet({ name: '  Pingo \n Azul ', kind: 'color', color: '#3B82F6' });
 assert.deepStrictEqual([blue.name, blue.kind, blue.color], ['Pingo Azul', 'color', '#3b82f6']);
 
-// imagem
+// folha de sprites
 const png = fs.readFileSync(path.join(root, 'assets', 'leg1.png'));
 const image = 'data:image/png;base64,' + png.toString('base64');
-const photo = pets.savePet({ name: 'Foto', kind: 'sprites', poses: { idle: image, run1: image, outra: image } });
-assert.deepStrictEqual(photo.poses, { idle: image, run1: image });
+const photo = pets.savePet({ name: 'Foto', kind: 'sheet', sheet: image });
+assert.deepStrictEqual(photo, { id: photo.id, name: 'Foto', kind: 'sheet', sheet: image });
 assert.deepStrictEqual(pets.listPets().map((p) => p.name), ['Foto', 'Pingo Azul']);
 
 // alterar mantém o id
 assert.strictEqual(pets.savePet({ ...blue, name: 'Bolha' }).id, blue.id);
 assert.strictEqual(pets.listPets().length, 2);
 
-// pose retirada some do disco
-assert.deepStrictEqual(Object.keys(pets.savePet({ ...photo, poses: { idle: image } }).poses), ['idle']);
-assert.ok(!fs.existsSync(path.join(pets.petDir(photo.id), 'run1.png')));
+// formatos antigos continuam na lista, sem folha, e são trocados ao salvar a folha completa
+for (const [kind, file] of [['image', 'imagem.png'], ['sprites', 'idle.png']]) {
+  const old = path.join(pets.petsDir(), 'pet-antigo');
+  fs.mkdirSync(old);
+  fs.writeFileSync(path.join(old, 'mascote.json'), JSON.stringify({ name: 'Antigo', kind }));
+  fs.writeFileSync(path.join(old, file), png);
+  assert.deepStrictEqual(pets.getPet('pet-antigo'), { id: 'pet-antigo', name: 'Antigo', kind: 'sheet', sheet: null });
+  assert.throws(() => pets.savePet(pets.getPet('pet-antigo')), /folha/);
+  assert.ok(fs.existsSync(path.join(old, file)), 'nada some antes de a folha nova chegar');
+  pets.savePet({ ...pets.getPet('pet-antigo'), sheet: image });
+  assert.deepStrictEqual(fs.readdirSync(old).sort(), ['folha.png', 'mascote.json']);
+  fs.rmSync(old, { recursive: true });
+}
 
-// folha do Codex: guardada inteira, no lugar das poses
-assert.deepStrictEqual(pets.savePet({ ...photo, kind: 'sheet', sheet: image }), { id: photo.id, name: 'Foto', kind: 'sheet', sheet: image });
-assert.deepStrictEqual(fs.readdirSync(pets.petDir(photo.id)).sort(), ['folha.png', 'mascote.json']);
-assert.throws(() => pets.savePet({ name: 'x', kind: 'sheet' }), /folha/);
-
-// mascote da versão antiga, com uma imagem só: vira a pose "Parado"
-const old = path.join(pets.petsDir(), 'pet-antigo');
-fs.mkdirSync(old);
-fs.writeFileSync(path.join(old, 'mascote.json'), '{"name":"Antigo","kind":"image"}');
-fs.writeFileSync(path.join(old, 'imagem.png'), png);
-assert.deepStrictEqual(pets.getPet('pet-antigo'), { id: 'pet-antigo', name: 'Antigo', kind: 'sprites', poses: { idle: image } });
-assert.strictEqual(pets.savePet(pets.getPet('pet-antigo')).poses.idle, image);
-fs.rmSync(old, { recursive: true });
-
-// pose que falta usa a mais parecida
-assert.strictEqual(resolve({ idle: 1, blink: 1 }, 'sleep'), 'blink');
-assert.strictEqual(resolve({ idle: 1, run1: 1 }, 'run3'), 'run1');
-assert.strictEqual(resolve({ idle: 1 }, 'work2'), 'idle');
-assert.match(buildPrompt('um gato laranja'), /PERSONAGEM: um gato laranja\.[\s\S]*\n12\. pendurado/);
+// o prompt leva a descrição
+assert.match(petPrompt(' um gato\n laranja '), /PERSONAGEM: um gato laranja\./);
 
 // entradas inválidas
 assert.throws(() => pets.savePet({ name: ' ', kind: 'color', color: '#ffffff' }), /nome/);
 assert.throws(() => pets.savePet({ name: 'x', kind: 'color', color: 'red' }), /cor/);
-assert.throws(() => pets.savePet({ name: 'x', kind: 'sprites', poses: {} }), /Parado/);
-assert.throws(() => pets.savePet({ name: 'x', kind: 'sprites', poses: { idle: 'data:image/png;base64,AAAA' } }), /Parado/);
+assert.throws(() => pets.savePet({ name: 'x', kind: 'sheet' }), /folha/);
+assert.throws(() => pets.savePet({ name: 'x', kind: 'sheet', sheet: 'data:image/png;base64,AAAA' }), /folha/);
+assert.throws(() => pets.savePet({ name: 'x', kind: 'sprites', poses: { idle: image } }), /inválido/);
 assert.throws(() => pets.savePet({ id: '../fora', name: 'x', kind: 'color', color: '#ffffff' }), /inválido/);
 assert.strictEqual(pets.getPet('../fora'), null);
 

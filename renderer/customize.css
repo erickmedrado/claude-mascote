@@ -40,19 +40,19 @@ legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
 .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 5px var(--ink); }
 #drop { display: block; margin-bottom: 10px; padding: 16px; border: 2px dashed var(--ink); border-radius: 8px; text-align: center; cursor: pointer; }
 #drop:hover, #drop.over, #drop:focus-within { background: var(--soft); }
-#file, #pose-file { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#file { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .hint { margin: 8px 0 0; font-size: 13px; color: #5c5348; }
-#sprites-box { display: flex; flex-direction: column; gap: 14px; }
+#sheet-box { display: flex; flex-direction: column; gap: 14px; }
 section { padding: 14px; background: #fffaf2; border: 2px solid var(--ink); border-radius: 8px; }
 h2 { margin: 0 0 10px; font-size: 14px; }
-#copy { margin-top: 10px; }
+.guide { display: flex; gap: 18px; align-items: flex-start; }
+.guide img { flex: none; width: 150px; background: #dfe7ef; border: 2px solid var(--ink); border-radius: 8px; }
+.guide ol { flex: 1; min-width: 0; margin: 0; padding-left: 20px; }
+.guide li + li { margin-top: 14px; }
+.guide button { display: block; margin-top: 8px; }
 #drop { margin-bottom: 0; }
 #notice { margin: 10px 0 0; font-weight: 600; }
 #notice:empty { display: none; }
-#poses { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
-.pose { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; font-size: 12px; font-weight: 400; }
-.pose canvas { width: 88px; height: 66px; }
-.pose.missing { border-style: dashed; color: #5c5348; }
 #original-note { text-align: center; }
 #error { margin: 0; color: #b42318; font-weight: 600; }
 #error:empty { display: none; }

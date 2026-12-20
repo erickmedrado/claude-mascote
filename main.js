@@ -12,8 +12,8 @@ const BODY_UNITS = 1107; // largura do corpo no sprite original (layout.json)
 const CANVAS_UNITS_H = 1112; // altura da área de desenho, em unidades do sprite
 const WIN_W = 300;
 const BUBBLE_AREA = 150;
-// entre aspas: o Windows recebe isto como linha de comando, e a pasta pode ter espaços
-const LOGIN_ARGS = [`"${app.getAppPath()}"`];
+// sem aspas: o Electron já as coloca ao gravar a linha de comando no Windows
+const LOGIN_ARGS = [app.getAppPath()];
 const SIZES = { Pequeno: 0.8, Médio: 1, Grande: 1.4 };
 
 const layout = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'layout.json'), 'utf8'));

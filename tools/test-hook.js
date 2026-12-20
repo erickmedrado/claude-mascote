@@ -52,6 +52,24 @@ function runHook(input, env = {}) {
   assert.strictEqual(got[0].body.notification_type, 'permission_prompt');
   assert.ok(!('prompt' in got[0].body), 'não deve repassar o texto do prompt do usuário');
 
+  // 2b) avisa se o Claude terminou com uma pergunta, sem repassar o texto
+  const asks = async (ev) => {
+    await runHook(JSON.stringify({ session_id: 's3', ...ev }));
+    const { body } = got[got.length - 1];
+    assert.ok(!JSON.stringify(body).includes('segredo'), 'não deve repassar o texto da resposta');
+    return body.asks_user;
+  };
+  const stop = (text) => asks({ hook_event_name: 'Stop', last_assistant_message: text });
+  assert.strictEqual(await stop('Pronto, segredo.\n\n**Quer que eu publique?**'), true);
+  assert.strictEqual(await stop('Qual prefere?\n\n- Azul\n- Verde'), true);
+  assert.strictEqual(await stop('Por que falhava? Faltava um arquivo.\n\nJá corrigi, segredo.'), false);
+  assert.strictEqual(await stop('Veja https://exemplo.com/?a=1 e `x ? 1 : 2`'), false);
+  assert.strictEqual(await stop(undefined), false);
+  const wrap = (input) => asks({ hook_event_name: 'PreToolUse', tool_name: 'mcp__ccd_turn__wrap_up', tool_input: input });
+  assert.strictEqual(await wrap({ ask: 'Publico segredo?', recap: 'ok' }), true);
+  assert.strictEqual(await wrap({ recap: 'ok' }), false);
+  assert.strictEqual(await asks({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'segredo' } }), undefined);
+
   // 3) stdin inválido não quebra
   r = await runHook('isso não é json');
   assert.strictEqual(r.code, 0);

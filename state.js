@@ -6,15 +6,13 @@
  */
 const { EventEmitter } = require('events');
 
-const MAX_PROJECT_LEN = 22;
-
-function projectName(cwd) {
-  if (!cwd || typeof cwd !== 'string') return 'Claude';
-  const parts = cwd.split(/[\\/]/).filter(Boolean);
-  let name = parts[parts.length - 1] || 'Claude';
-  if (name.length > MAX_PROJECT_LEN) name = name.slice(0, MAX_PROJECT_LEN - 1) + '…';
-  return name;
-}
+// falas do mascote, sempre em primeira pessoa, falando direto com o usuário
+const SAY = {
+  permission: 'Preciso da sua autorização pra continuar!',
+  question: 'Tenho uma pergunta pra você!',
+  done: 'Terminei! Pode conferir.',
+  idle: 'Tô aqui te esperando.',
+};
 
 function cleanText(s, max = 90) {
   if (typeof s !== 'string') return '';
@@ -53,12 +51,18 @@ class Tracker extends EventEmitter {
         const oldest = [...this.sessions.entries()].sort((a, b) => a[1].last - b[1].last)[0];
         if (oldest) this.sessions.delete(oldest[0]);
       }
-      s = { id: key, cwd: '', state: 'idle', attention: null, attentionId: null, last: this.now() };
+      s = { id: key, cwd: '', state: 'idle', attention: null, attentionId: null, choosing: false, asked: false, last: this.now() };
       this.sessions.set(key, s);
     }
     if (cwd) s.cwd = cwd;
     s.last = this.now();
     return s;
+  }
+
+  _setAttention(s, kind) {
+    if (s.attention !== kind) s.attentionId = `a${++this._seq}`;
+    s.attention = kind;
+    s.state = 'waiting';
   }
 
   _setTransient(text, kind, ttl) {
@@ -76,52 +80,57 @@ class Tracker extends EventEmitter {
         const s = this._session(sid, cwd);
         s.state = 'idle';
         s.attention = null;
+        s.choosing = s.asked = false;
         break;
       }
       case 'UserPromptSubmit': {
         const s = this._session(sid, cwd);
         s.state = 'working';
         s.attention = null;
+        s.choosing = s.asked = false;
         break;
       }
       case 'PreToolUse': {
         const s = this._session(sid, cwd);
-        if (!s.attention) s.state = 'working';
+        s.choosing = ev.tool_name === 'AskUserQuestion'; // pergunta com opções para escolher
+        if (typeof ev.asks_user === 'boolean') s.asked = ev.asks_user;
+        if (s.choosing) this._setAttention(s, 'question');
+        else if (!s.attention) s.state = 'working';
         break;
       }
       case 'PostToolUse': {
         const s = this._session(sid, cwd);
         s.state = 'working';
+        s.choosing = false;
         s.attention = null; // a ferramenta rodou => a autorização foi dada
         break;
       }
       case 'Notification': {
         const type = inferNotificationType(ev);
         const s = this._session(sid, cwd);
-        const proj = projectName(s.cwd);
         if (type === 'permission_prompt') {
-          s.attention = 'permission';
-          s.attentionId = `a${++this._seq}`;
-          s.state = 'waiting';
+          this._setAttention(s, s.choosing ? 'question' : 'permission');
         } else if (type === 'elicitation_dialog') {
-          s.attention = 'question';
-          s.attentionId = `a${++this._seq}`;
-          s.state = 'waiting';
+          this._setAttention(s, 'question');
         } else if (type === 'idle_prompt') {
+          if (s.attention === 'question') break; // a pergunta continua valendo
           s.state = 'idle';
           s.attention = null;
-          this._setTransient(`${proj}: tô esperando você`, 'info', this.infoTtl);
+          this._setTransient(SAY.idle, 'info', this.infoTtl);
         } else if (type !== 'auth_success') {
           const msg = cleanText(ev.message);
-          if (msg) this._setTransient(`${proj}: ${msg}`, 'info', this.infoTtl);
+          if (msg) this._setTransient(msg, 'info', this.infoTtl);
         }
         break;
       }
       case 'Stop': {
         const s = this._session(sid, cwd);
+        const asked = s.asked || ev.asks_user === true;
+        s.choosing = s.asked = false;
         s.state = 'idle';
         s.attention = null;
-        this._setTransient(`${projectName(s.cwd)}: terminei!`, 'done', this.doneTtl);
+        if (asked) this._setAttention(s, 'question');
+        else this._setTransient(SAY.done, 'done', this.doneTtl);
         break;
       }
       case 'SessionEnd': {
@@ -174,8 +183,7 @@ class Tracker extends EventEmitter {
     let bubble = null;
     if (attn.length) {
       const first = attn[0];
-      const proj = projectName(first.cwd);
-      const base = first.attention === 'question' ? `${proj}: tenho uma pergunta pra você` : `${proj}: preciso da sua autorização`;
+      const base = SAY[first.attention];
       bubble = {
         id: first.attentionId,
         text: attn.length > 1 ? `${base} (+${attn.length - 1})` : base,
@@ -199,4 +207,4 @@ class Tracker extends EventEmitter {
   }
 }
 
-module.exports = { Tracker, projectName };
+module.exports = { Tracker, SAY };

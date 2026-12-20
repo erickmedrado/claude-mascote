@@ -3,7 +3,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage } = require
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
-const { Tracker } = require('./state');
+const { Tracker, SAY } = require('./state');
 
 const PORT = Number(process.env.MASCOTE_PORT) || 47615;
 const SPRITE_W = 120; // largura do corpo (px CSS) no tamanho "Médio"
@@ -277,8 +277,9 @@ function buildMenu() {
       label: 'Testar animações',
       submenu: [
         demo('Trabalhando (5 s)', 'working'),
-        demo('Preciso de autorização (5 s)', 'attention', 'attention', 'Projeto: preciso da sua autorização'),
-        demo('Terminei!', 'idle', 'done', 'Projeto: terminei!'),
+        demo('Preciso de autorização (5 s)', 'attention', 'attention', SAY.permission),
+        demo('Tenho uma pergunta (5 s)', 'attention', 'attention', SAY.question),
+        demo('Terminei!', 'idle', 'done', SAY.done),
       ],
     },
     { type: 'separator' },

@@ -9,11 +9,12 @@ Um mascote do Claude que fica flutuando na tela do Windows (e também no Mac/Lin
 | Situação | O que o mascote faz |
 |---|---|
 | Claude trabalhando | marcha no lugar, olhos "lendo" e três quadradinhos pulando ao lado da cabeça |
-| Claude pede autorização / faz uma pergunta | pula sem parar, olhos arregalados e balão laranja **"Projeto: preciso da sua autorização"** (fica até você resolver ou clicar nele) |
-| Claude terminou | comemora com olhos felizes `^ ^` e balão **"Projeto: terminei!"** |
-| Claude esperando você há um tempo | pulinho e balão "tô esperando você" |
+| Claude pede autorização | pula sem parar, olhos arregalados e balão laranja **"Preciso da sua autorização pra continuar!"** (fica até você resolver ou clicar nele) |
+| Claude faz uma pergunta, ou termina a resposta com uma | a mesma animação, com o balão **"Tenho uma pergunta pra você!"** (fica até você responder ou clicar nele) |
+| Claude terminou | comemora com olhos felizes `^ ^` e balão **"Terminei! Pode conferir."** |
+| Claude esperando você há um tempo | pulinho e balão "Tô aqui te esperando." |
 
-O nome do projeto no balão é o nome da pasta onde o Claude Code está rodando, então com várias sessões abertas você sabe de qual é o aviso.
+Com várias sessões esperando você ao mesmo tempo, o balão mostra quantas são além da primeira, por exemplo `(+1)`.
 
 ## Instalação (Windows)
 
@@ -42,7 +43,7 @@ Claude Code ──(hooks)──► hooks/claude-hook.js ──HTTP local 127.0.0
 ```
 
 - Os hooks usados: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `Notification`, `Stop`, `SessionEnd`.
-- O script do hook envia só: nome do evento, id da sessão, pasta do projeto, tipo/texto da notificação do Claude Code e nome da ferramenta. **Não envia o texto dos seus prompts nem o conteúdo dos arquivos.** Tudo fica na sua máquina (127.0.0.1) e o servidor recusa chamadas vindas de páginas web.
+- O script do hook envia só: nome do evento, id da sessão, pasta do projeto, tipo/texto da notificação do Claude Code, nome da ferramenta e um sim/não dizendo se o Claude terminou com uma pergunta. **Não envia o texto dos seus prompts, as respostas do Claude nem o conteúdo dos arquivos.** Tudo fica na sua máquina (127.0.0.1) e o servidor recusa chamadas vindas de páginas web.
 - O hook nunca imprime nada e sempre termina com sucesso, então não atrapalha o Claude Code, mesmo com o mascote fechado.
 - Porta diferente: defina a variável de ambiente `MASCOTE_PORT` (no app e nos hooks).
 - Teste manual com o app aberto: `curl -H "Content-Type: application/json" -d "{\"text\":\"Olá!\",\"kind\":\"info\"}" http://127.0.0.1:47615/bubble`
@@ -50,6 +51,7 @@ Claude Code ──(hooks)──► hooks/claude-hook.js ──HTTP local 127.0.0
 ## Limitações conhecidas
 
 - Quando você interrompe o Claude com **Esc**, o Claude Code não dispara o hook `Stop`. O mascote volta ao normal sozinho depois de 2 minutos sem eventos.
+- A pergunta no fim da resposta é reconhecida pelo "?" no último parágrafo. Um pedido sem "?" ("me diga qual prefere") aparece como "Terminei!".
 - O mascote **não** acompanha o modo de voz do Claude (ouvindo/falando), porque o app do Claude não expõe esse estado para fora.
 - É um app Electron que roda direto da pasta (não é um `.exe` único). Se quiser um instalador, dá para gerar com `electron-builder`.
 

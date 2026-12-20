@@ -1,15 +1,10 @@
 'use strict';
 const assert = require('assert');
-const { Tracker, projectName } = require('../state');
+const { Tracker, SAY } = require('../state');
 
 let now = 1000000;
 const mk = (o = {}) => new Tracker({ now: () => now, ...o });
 const snap = (t) => t.snapshot();
-
-// nome do projeto (Windows e Unix)
-assert.strictEqual(projectName('C:\\Users\\Erick\\Apollo Planejamento'), 'Apollo Planejamento');
-assert.strictEqual(projectName('/home/x/meu-app/'), 'meu-app');
-assert.strictEqual(projectName(''), 'Claude');
 
 // trabalhando -> terminei
 let t = mk();
@@ -18,7 +13,7 @@ assert.strictEqual(snap(t).mode, 'working');
 t.handle({ event: 'Stop', session_id: 'a', cwd: 'C:\\p\\site' });
 let s = snap(t);
 assert.strictEqual(s.mode, 'idle');
-assert.deepStrictEqual([s.bubble.kind, s.bubble.text], ['done', 'site: terminei!']);
+assert.deepStrictEqual([s.bubble.kind, s.bubble.text], ['done', SAY.done]);
 now += 7000; // balão expira
 t.tick();
 assert.strictEqual(snap(t).bubble, null);
@@ -31,13 +26,42 @@ t.handle({ event: 'Notification', session_id: 'a', notification_type: 'permissio
 s = snap(t);
 assert.strictEqual(s.mode, 'attention');
 assert.strictEqual(s.bubble.sticky, true);
-assert.strictEqual(s.bubble.text, 'app: preciso da sua autorização');
+assert.strictEqual(s.bubble.text, SAY.permission);
 const id1 = s.bubble.id;
 t.handle({ event: 'PreToolUse', session_id: 'a' }); // não limpa a atenção
 assert.strictEqual(snap(t).bubble.id, id1);
 t.handle({ event: 'PostToolUse', session_id: 'a' });
 assert.strictEqual(snap(t).mode, 'working');
 assert.strictEqual(snap(t).bubble, null);
+
+// terminou com uma pergunta: chama a atenção e fica até a resposta
+t = mk();
+t.handle({ event: 'UserPromptSubmit', session_id: 'a' });
+t.handle({ event: 'Stop', session_id: 'a', asks_user: true });
+s = snap(t);
+assert.deepStrictEqual([s.mode, s.bubble.text, s.bubble.sticky], ['attention', SAY.question, true]);
+t.handle({ event: 'Notification', session_id: 'a', notification_type: 'idle_prompt' });
+assert.strictEqual(snap(t).bubble.id, s.bubble.id); // o aviso de espera não apaga a pergunta
+t.handle({ event: 'UserPromptSubmit', session_id: 'a' });
+assert.deepStrictEqual([snap(t).mode, snap(t).bubble], ['working', null]);
+
+// pergunta na caixa "próximo passo" do app: só avisa quando o turno termina
+t.handle({ event: 'PreToolUse', session_id: 'a', tool_name: 'mcp__ccd_turn__wrap_up', asks_user: true });
+t.handle({ event: 'PostToolUse', session_id: 'a' });
+assert.strictEqual(snap(t).mode, 'working');
+t.handle({ event: 'Stop', session_id: 'a', asks_user: false });
+assert.strictEqual(snap(t).bubble.text, SAY.question);
+t.handle({ event: 'UserPromptSubmit', session_id: 'a' }); // e não vaza para o turno seguinte
+t.handle({ event: 'Stop', session_id: 'a', asks_user: false });
+assert.strictEqual(snap(t).bubble.text, SAY.done);
+
+// pergunta com opções (AskUserQuestion): é pergunta, não pedido de autorização
+t = mk();
+t.handle({ event: 'PreToolUse', session_id: 'a', tool_name: 'AskUserQuestion' });
+t.handle({ event: 'Notification', session_id: 'a', notification_type: 'permission_prompt' });
+assert.strictEqual(snap(t).bubble.text, SAY.question);
+t.handle({ event: 'PostToolUse', session_id: 'a' });
+assert.strictEqual(snap(t).mode, 'working');
 
 // várias sessões: atenção tem prioridade e mostra contagem
 t = mk();
@@ -56,7 +80,7 @@ assert.strictEqual(snap(t).mode, 'attention');
 t = mk();
 t.handle({ event: 'Notification', session_id: 'a', cwd: '/x/p', notification_type: 'idle_prompt' });
 assert.strictEqual(snap(t).mode, 'idle');
-assert.strictEqual(snap(t).bubble.text, 'p: tô esperando você');
+assert.strictEqual(snap(t).bubble.text, SAY.idle);
 
 // timeout de "trabalhando" (ex.: usuário apertou Esc e não houve Stop)
 t = mk({ workingTimeout: 1000 });

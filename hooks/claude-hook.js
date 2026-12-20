@@ -12,6 +12,32 @@ const PORT = Number(process.env.MASCOTE_PORT) || 47615;
 let sent = false;
 let raw = '';
 
+/**
+ * O Claude terminou a resposta com uma pergunta? Olha só o fecho do texto: o último
+ * parágrafo, junto com a lista de opções que vier depois dele.
+ */
+function endsWithQuestion(text) {
+  if (typeof text !== 'string') return false;
+  const lines = text
+    .replace(/```[\s\S]*?(```|$)/g, '\n')
+    .replace(/`[^`\n]*`/g, '')
+    .replace(/https?:\/\/[^\s)>\]]+/g, '') // "?" de endereço não é pergunta
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  let i = lines.length - 1;
+  while (i > 0 && /^([-*+•]|\d+[.)])\s/.test(lines[i])) i--;
+  return lines.slice(Math.max(i, 0)).some((l) => l.includes('?'));
+}
+
+/** true/false quando o evento diz se há pergunta para o usuário; undefined quando não diz nada. */
+function asksUser(ev) {
+  if (ev.hook_event_name === 'Stop') return endsWithQuestion(ev.last_assistant_message);
+  // app do Claude: a caixa "próximo passo" traz a pergunta fora do texto da resposta
+  if (ev.hook_event_name === 'PreToolUse' && /__wrap_up$/.test(ev.tool_name || '')) return !!(ev.tool_input && ev.tool_input.ask);
+  return undefined;
+}
+
 function done() {
   process.exit(0);
 }
@@ -32,6 +58,7 @@ function send() {
     notification_type: ev.notification_type,
     message: typeof ev.message === 'string' ? ev.message.slice(0, 300) : undefined,
     tool_name: ev.tool_name,
+    asks_user: asksUser(ev), // só sim/não: o texto da resposta não sai daqui
   });
   const req = http.request(
     {

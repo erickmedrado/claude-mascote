@@ -73,13 +73,13 @@ app.whenReady().then(async () => {
   await js('mascotDebug.advance(0.2)');
   await shot('21_working_b');
 
-  await js("mascotDebug.setStatus({mode:'attention', bubble:{id:'a1', text:'Apollo Planejamento: preciso da sua autorização', kind:'attention', sticky:true}}); mascotDebug.advance(0.25)");
+  await js("mascotDebug.setStatus({mode:'attention', bubble:{id:'a1', text:'Preciso da sua autorização pra continuar!', kind:'attention', sticky:true}}); mascotDebug.advance(0.25)");
   await settle();
   await shot('30_attention_air');
   await js('mascotDebug.advance(0.5)');
   await shot('31_attention_ground');
 
-  await js("mascotDebug.setStatus({mode:'idle', bubble:{id:'d1', text:'Apollo Planejamento: terminei!', kind:'done', sticky:false}}); mascotDebug.advance(0.28)");
+  await js("mascotDebug.setStatus({mode:'idle', bubble:{id:'d1', text:'Terminei! Pode conferir.', kind:'done', sticky:false}}); mascotDebug.advance(0.28)");
   await settle();
   await shot('40_done_hop');
 

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+  <title>Claude Mascote</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="stage">
+    <div id="bubble" class="hidden" role="status" aria-live="polite">
+      <span id="bubble-icon"></span><span id="bubble-text"></span>
+    </div>
+    <canvas id="mascot"></canvas>
+  </div>
+  <script src="renderer.js"></script>
+</body>
+</html>

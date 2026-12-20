@@ -16,7 +16,7 @@ for (const [event, matcher] of Object.entries(c.EVENTS)) {
 }
 c.write(file, settings);
 
-console.log('Hooks do Claude Mascote instalados em:', file);
+console.log('Hooks do Claude Pet instalados em:', file);
 if (bak) console.log('Backup do arquivo anterior:', bak);
 console.log('Eventos:', Object.keys(c.EVENTS).join(', '));
 console.log('Reinicie as sessões abertas do Claude Code para os hooks valerem nelas.');

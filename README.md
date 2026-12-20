@@ -1,4 +1,4 @@
-# Claude Mascote
+# Claude Pet
 
 Um mascote do Claude que fica flutuando na tela do Windows (e também no Mac/Linux). Você arrasta para onde quiser e ele:
 
@@ -20,8 +20,8 @@ Com várias sessões esperando você ao mesmo tempo, o balão mostra quantas sã
 
 Precisa do [Node.js](https://nodejs.org) (versão 18 ou mais nova).
 
-1. Descompacte a pasta onde quiser (ex.: `C:\Users\SeuNome\claude-mascote`).
-2. Dê dois cliques em **`Iniciar Mascote.bat`**. Na primeira vez ele baixa as dependências (uns 100 MB, por causa do Electron) e abre o mascote no canto inferior direito.
+1. Descompacte a pasta onde quiser (ex.: `C:\Users\SeuNome\claude-pet`).
+2. Dê dois cliques em **`Iniciar Claude Pet.bat`**. Na primeira vez ele baixa as dependências (uns 100 MB, por causa do Electron) e abre o mascote no canto inferior direito.
 3. Dê dois cliques em **`Instalar hooks.bat`**. Isso adiciona os hooks no arquivo `~/.claude/settings.json` do Claude Code. É seguro: ele faz backup antes, preserva seus outros hooks e pode ser repetido sem duplicar.
 4. Reinicie as sessões do Claude Code que já estavam abertas. Pronto.
 
@@ -33,8 +33,17 @@ Para remover os hooks: `Remover hooks.bat` (ou `npm run uninstall-hooks`).
 
 - **Arrastar:** segure o botão esquerdo no mascote e mova.
 - **Clique:** ele "toma um susto", e o clique fecha o balão e dá o aviso como visto.
-- **Botão direito** (ou ícone na bandeja do sistema): tamanho (Pequeno/Médio/Grande), ligar/desligar balões, sempre no topo, iniciar com o Windows, ocultar, sair e **Testar animações** para ver cada estado sem precisar do Claude Code.
+- **Botão direito** (ou ícone na bandeja do sistema): escolher ou personalizar o mascote, tamanho (Pequeno/Médio/Grande), ligar/desligar balões, sempre no topo, iniciar com o Windows, ocultar, sair e **Testar animações** para ver cada estado sem precisar do Claude Code.
 - Áreas transparentes da janela não bloqueiam cliques: só o corpo do mascote e o balão "pegam" o mouse.
+
+## Criar o seu mascote
+
+Botão direito > **Mascote** > **Personalizar…**. Dá para criar quantos quiser, de dois jeitos:
+
+- **Mudar a cor** do mascote original, que mantém todas as animações.
+- **Usar uma imagem** (PNG, WebP, JPG ou GIF parado). O fundo liso pode ser removido na hora. A imagem pula, balança e mostra os balões, mas não pisca nem mexe as pernas.
+
+Seus mascotes e as configurações ficam só no seu computador, em `~/.claude-pet` (no Windows, `C:\Users\SeuNome\.claude-pet`). Essa pasta fica fora do projeto, então nada dela entra no Git.
 
 ## Como funciona
 
@@ -55,8 +64,8 @@ Claude Code ──(hooks)──► hooks/claude-hook.js ──HTTP local 127.0.0
 - O mascote **não** acompanha o modo de voz do Claude (ouvindo/falando), porque o app do Claude não expõe esse estado para fora.
 - É um app Electron que roda direto da pasta (não é um `.exe` único). Se quiser um instalador, dá para gerar com `electron-builder`.
 
-## Personalizar
+## Mudar o projeto
 
-- Trocar o desenho: substitua `tools/sprite-original.png` (fundo transparente, mesmas proporções) e rode `python tools/make_assets.py` (precisa de Python + Pillow). Se mudar as proporções, ajuste as coordenadas no topo do script.
+- Trocar o desenho original: substitua `tools/sprite-original.png` (fundo transparente, mesmas proporções) e rode `python tools/make_assets.py` (precisa de Python + Pillow). Se mudar as proporções, ajuste as coordenadas no topo do script.
 - Textos dos balões: `state.js`. Animações e tempos (piscar, olhar, dormir etc.): `renderer/renderer.js`.
 - Testes: `npm test`. Capturas dos estados (precisa de ambiente gráfico): `npm run shots`.

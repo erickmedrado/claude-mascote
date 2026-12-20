@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'">
+  <title>Personalizar mascote</title>
+  <link rel="stylesheet" href="customize.css">
+</head>
+<body>
+  <aside>
+    <h1>Seus mascotes</h1>
+    <div id="pets"></div>
+    <button type="button" id="new">+ Novo mascote</button>
+    <button type="button" id="folder" class="link">Abrir a pasta dos mascotes</button>
+  </aside>
+  <main>
+    <canvas id="preview" width="320" height="240" role="img" aria-label="Prévia do mascote"></canvas>
+    <p id="original-note">Este é o mascote original. Para fazer o seu, clique em <b>Novo mascote</b>.</p>
+    <form id="form">
+      <label class="field">Nome
+        <input id="name" type="text" maxlength="30" placeholder="Ex.: Pingo" autocomplete="off">
+      </label>
+      <fieldset>
+        <legend>Aparência</legend>
+        <label><input type="radio" name="kind" value="color" checked> Mudar a cor</label>
+        <label><input type="radio" name="kind" value="image"> Usar uma imagem</label>
+      </fieldset>
+      <div id="color-box">
+        <div id="swatches"></div>
+        <label class="inline">Outra cor <input id="color" type="color" value="#3b82f6"></label>
+      </div>
+      <div id="image-box" hidden>
+        <label id="drop">
+          <input id="file" type="file" accept="image/png,image/webp,image/jpeg,image/gif">
+          <span id="drop-text">Arraste uma imagem para cá ou clique para escolher</span>
+        </label>
+        <label class="inline"><input id="cut" type="checkbox"> Remover o fundo liso</label>
+        <p class="hint">Fica melhor com PNG de fundo transparente. A imagem pula e balança, mas não pisca nem mexe as pernas.</p>
+      </div>
+      <p id="error" role="alert"></p>
+      <div class="actions">
+        <button type="submit" id="save">Salvar e usar</button>
+        <button type="button" id="remove" class="danger">Excluir</button>
+      </div>
+    </form>
+    <p class="hint">Seus mascotes ficam só neste computador.</p>
+  </main>
+  <script src="sprite.js"></script>
+  <script src="customize.js"></script>
+</body>
+</html>

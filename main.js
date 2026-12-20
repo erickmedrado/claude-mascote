@@ -1,9 +1,10 @@
 'use strict';
-const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, Tray, Menu, ipcMain, screen, nativeImage, dialog, shell } = require('electron');
 const http = require('http');
 const path = require('path');
 const fs = require('fs');
 const { Tracker, SAY } = require('./state');
+const pets = require('./pets');
 
 const PORT = Number(process.env.MASCOTE_PORT) || 47615;
 const SPRITE_W = 120; // largura do corpo (px CSS) no tamanho "Médio"
@@ -19,8 +20,8 @@ const layout = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'layout
 
 let win = null;
 let tray = null;
-let settings = { x: null, y: null, scale: 1, notifications: true, alwaysOnTop: true, hidden: false };
-let settingsFile = null;
+let customWin = null;
+let settings = { x: null, y: null, scale: 1, notifications: true, alwaysOnTop: true, hidden: false, pet: null };
 let dragging = null;
 let dragTimer = null;
 let saveTimer = null;
@@ -29,20 +30,23 @@ const tracker = new Tracker();
 
 // ---------- configurações ----------
 function loadSettings() {
-  settingsFile = path.join(app.getPath('userData'), 'settings.json');
-  try {
-    const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf8'));
-    settings = { ...settings, ...saved };
-  } catch (_) {
-    /* primeira execução */
+  // o segundo é de quando o projeto se chamava Claude Mascote
+  const files = [pets.settingsFile(), path.join(app.getPath('appData'), 'claude-mascote', 'settings.json')];
+  for (const file of files) {
+    try {
+      settings = { ...settings, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+      return;
+    } catch (_) {
+      /* primeira execução */
+    }
   }
 }
 function saveSettings() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      fs.mkdirSync(path.dirname(settingsFile), { recursive: true });
-      fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+      fs.mkdirSync(pets.home(), { recursive: true });
+      fs.writeFileSync(pets.settingsFile(), JSON.stringify(settings, null, 2));
     } catch (_) {}
   }, 300);
 }
@@ -55,7 +59,7 @@ function geometry() {
 }
 
 function config() {
-  return { scale: settings.scale, notifications: settings.notifications, ...geometry() };
+  return { scale: settings.scale, notifications: settings.notifications, pet: settings.pet && pets.getPet(settings.pet), ...geometry() };
 }
 
 function defaultPosition(g) {
@@ -133,6 +137,80 @@ function applyScale(scale) {
   win.webContents.send('config', config());
 }
 
+function selectPet(id) {
+  settings.pet = id && pets.getPet(id) ? id : null;
+  saveSettings();
+  if (win) win.webContents.send('config', config());
+}
+
+// ---------- janela de personalização ----------
+function openCustomize() {
+  if (customWin) return customWin.focus();
+  customWin = new BrowserWindow({
+    width: 760,
+    height: 650,
+    minWidth: 640,
+    minHeight: 560,
+    title: 'Personalizar mascote',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    backgroundColor: '#fff5e6',
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload-customize.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  customWin.removeMenu();
+  customWin.loadFile(path.join(__dirname, 'renderer', 'customize.html'));
+  customWin.once('ready-to-show', () => customWin.show());
+  customWin.webContents.on('will-navigate', (e) => e.preventDefault()); // imagem solta fora da área
+  customWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  customWin.on('closed', () => (customWin = null));
+}
+
+const petsState = () => ({ pets: pets.listPets(), current: settings.pet, layout });
+ipcMain.handle('pets-list', petsState);
+ipcMain.handle('pets-use', (_e, id) => {
+  selectPet(id);
+  return petsState();
+});
+ipcMain.handle('pets-save', (_e, pet) => {
+  try {
+    const saved = pets.savePet(pet);
+    selectPet(saved.id);
+    return { ...petsState(), saved: saved.id };
+  } catch (err) {
+    return { error: err.message };
+  }
+});
+ipcMain.handle('pets-remove', async (_e, id) => {
+  const pet = pets.getPet(id);
+  if (!pet) return petsState();
+  const { response } = await dialog.showMessageBox(customWin, {
+    type: 'question',
+    message: `Excluir "${pet.name}"?`,
+    detail: 'O mascote vai para a Lixeira do computador.',
+    buttons: ['Excluir', 'Cancelar'],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response === 0) {
+    try {
+      await shell.trashItem(pets.petDir(id));
+    } catch (_) {
+      return { error: 'Não consegui excluir o mascote.' };
+    }
+    if (settings.pet === id) selectPet(null);
+  }
+  return petsState();
+});
+ipcMain.on('pets-folder', () => {
+  fs.mkdirSync(pets.petsDir(), { recursive: true });
+  shell.openPath(pets.petsDir());
+});
+
 function sendStatus() {
   if (!win || win.isDestroyed()) return;
   const snap = tracker.snapshot();
@@ -150,7 +228,7 @@ function startServer() {
       res.end(JSON.stringify(body));
     };
     if (req.headers.origin) return reply(403, { error: 'forbidden' }); // bloqueia páginas web
-    if (req.method === 'GET' && req.url === '/health') return reply(200, { ok: true, app: 'claude-mascote' });
+    if (req.method === 'GET' && req.url === '/health') return reply(200, { ok: true, app: 'claude-pet' });
     if (req.method !== 'POST' || (req.url !== '/event' && req.url !== '/bubble')) return reply(404, { error: 'not found' });
     if (!String(req.headers['content-type'] || '').startsWith('application/json')) return reply(415, { error: 'json only' });
 
@@ -243,9 +321,21 @@ function buildMenu() {
       setTimeout(sendStatus, 5000);
     },
   });
+  const petItem = (label, id) => ({ label, type: 'radio', checked: current === id, click: () => selectPet(id) });
+  const saved = pets.listPets();
+  const current = saved.some((p) => p.id === settings.pet) ? settings.pet : null;
   return Menu.buildFromTemplate([
-    { label: 'Claude Mascote', enabled: false },
+    { label: 'Claude Pet', enabled: false },
     { type: 'separator' },
+    {
+      label: 'Mascote',
+      submenu: [
+        petItem('Original', null),
+        ...saved.map((p) => petItem(p.name.replace(/&/g, '&&'), p.id)),
+        { type: 'separator' },
+        { label: 'Personalizar…', click: openCustomize },
+      ],
+    },
     { label: 'Tamanho', submenu: sizeItems },
     {
       label: 'Balões de notificação',
@@ -315,7 +405,7 @@ function popupMenu() {
 function createTray() {
   const img = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png')).resize({ width: 20, height: 20 });
   tray = new Tray(img);
-  tray.setToolTip('Claude Mascote');
+  tray.setToolTip('Claude Pet');
   tray.on('click', toggleHidden);
   tray.on('right-click', () => tray.popUpContextMenu(buildMenu()));
 }

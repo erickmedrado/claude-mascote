@@ -33,22 +33,31 @@
   const bubbleIcon = document.getElementById('bubble-icon');
 
   // ---------- imagens ----------
-  const names = ['body', 'leg1', 'leg2', 'leg3', 'leg4'];
-  const raw = {};
-  await Promise.all(
-    names.map(
-      (n) =>
-        new Promise((res, rej) => {
-          const im = new Image();
-          im.onload = () => {
-            raw[n] = im;
-            res();
-          };
-          im.onerror = () => rej(new Error('falha ao carregar ' + n));
-          im.src = `../assets/${n}.png`;
-        })
-    )
-  );
+  const parts = await petSprite.loadParts(); // peças originais
+  let raw = parts; // peças do mascote em uso (com a cor dele)
+  let photo = null; // mascote feito de uma imagem: { img, x, y, w, h }
+  let accent = ORANGE;
+  let eyeColor = petSprite.eyeColor();
+  async function loadPet(pet) {
+    let nextRaw = parts;
+    let nextPhoto = null;
+    if (pet && pet.kind === 'image') {
+      const img = await petSprite.loadImage(pet.image);
+      // cabe no mesmo espaço do mascote original, com a base nos pés
+      const b = layout.body;
+      const k = Math.min(b.w / img.width, (FEET.y - b.y) / img.height);
+      const w = img.width * k;
+      const h = img.height * k;
+      nextPhoto = { img, x: FEET.x - w / 2, y: FEET.y - h, w, h };
+    } else if (pet) {
+      nextRaw = Object.fromEntries(Object.entries(parts).map(([n, im]) => [n, petSprite.recolor(im, pet.color)]));
+    }
+    raw = nextRaw;
+    photo = nextPhoto;
+    accent = (pet && pet.color) || ORANGE;
+    eyeColor = petSprite.eyeColor(pet && pet.color);
+  }
+  await loadPet(cfg.pet).catch(() => {}); // imagem ilegível: fica o original
 
   // reduz em etapas (metade a cada vez) para manter a borda do pixel-art limpa
   function shrink(img, tw, th) {
@@ -86,6 +95,8 @@
     canvas.width = Math.round(cfg.canvasW * dpr);
     canvas.height = Math.round(cfg.canvasH * dpr);
     const b = layout.body;
+    bmp = {};
+    if (photo) bmp.photo = shrink(photo.img, photo.w * d, photo.h * d);
     bmp.body = shrink(raw.body, b.w * d, b.h * d);
     layout.legs.forEach((l, i) => {
       bmp['leg' + (i + 1)] = shrink(raw['leg' + (i + 1)], l.w * d, l.h * d);
@@ -419,7 +430,7 @@
     const eyeW = EYE.w;
     const cy = EYE.cy + clamp(e.dy, -95, 335);
     const dx = clamp(e.dx, -105, 105);
-    ctx.fillStyle = '#0b0b0b';
+    ctx.fillStyle = eyeColor;
     for (const base of [EYE.cxLeft, EYE.cxRight]) {
       const cx = base + dx;
       if (e.kind === 'happy') {
@@ -448,7 +459,7 @@
         const x = 840 + i * 62;
         ctx.fillStyle = INK;
         ctx.fillRect(x - 4, y - 4, 42, 42);
-        ctx.fillStyle = ORANGE;
+        ctx.fillStyle = accent;
         ctx.fillRect(x + 3, y + 3, 28, 28);
       }
     } else if (P.icon === 'alert') {
@@ -484,10 +495,17 @@
     ctx.save();
     // pivô nos pés
     ctx.translate(FEET.x, FEET.y);
-    ctx.rotate(P.lean);
+    ctx.rotate(photo ? P.lean * 2.5 : P.lean); // sem pernas para mexer, a imagem balança mais
     ctx.translate(0, -P.hop + P.bob);
     ctx.scale(P.sx, P.sy);
     ctx.translate(-FEET.x, -FEET.y);
+
+    if (photo) {
+      ctx.drawImage(bmp.photo, photo.x, photo.y, photo.w, photo.h);
+      ctx.restore();
+      drawIcon(P);
+      return;
+    }
 
     // pernas (atrás do corpo)
     layout.legs.forEach((l, i) => {
@@ -575,9 +593,10 @@
     }
   }
   api.onStatus(applyStatus);
-  api.onConfig((c) => {
+  api.onConfig(async (c) => {
     cfg = c;
-    rebuild();
+    await loadPet(c.pet).catch(() => {});
+    if (cfg === c) rebuild();
   });
   applyStatus(init.status);
 

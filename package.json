@@ -1,5 +1,5 @@
 {
-  "name": "claude-mascote",
+  "name": "claude-pet",
   "version": "1.0.0",
   "description": "Mascote flutuante do Claude Code para o desktop: mostra quando o Claude está trabalhando, pede autorização ou terminou.",
   "main": "main.js",
@@ -9,7 +9,7 @@
     "start": "electron .",
     "install-hooks": "node scripts/install-hooks.js",
     "uninstall-hooks": "node scripts/uninstall-hooks.js",
-    "test": "node tools/test-state.js && node tools/test-hook.js",
+    "test": "node tools/test-state.js && node tools/test-pets.js && node tools/test-hook.js",
     "shots": "electron tools/shots.js"
   },
   "devDependencies": {

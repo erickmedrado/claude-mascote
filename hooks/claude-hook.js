@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Hook do Claude Code -> Claude Mascote.
+ * Hook do Claude Code -> Claude Pet.
  * Lê o JSON do evento no stdin e repassa ao mascote em http://127.0.0.1:PORTA/event.
  * Nunca imprime nada e sempre sai com código 0, para jamais atrapalhar o Claude Code
  * (se o mascote não estiver aberto, simplesmente não acontece nada).
